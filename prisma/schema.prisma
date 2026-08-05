@@ -1,0 +1,195 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GlobalRole {
+  SUPER_ADMIN
+  ENGINEER
+  USER
+}
+
+enum OrgRole {
+  OWNER
+  ADMIN
+  DEVELOPER
+  VIEWER
+}
+
+enum Visibility {
+  PUBLIC
+  INTERNAL
+  PRIVATE
+}
+
+enum GitProvider {
+  GITHUB
+  GITLAB
+  BITBUCKET
+  ZIP_ARCHIVE
+}
+
+model User {
+  id            String        @id @default(uuid())
+  email         String        @unique
+  password      String?
+  name          String
+  avatar        String?
+  role          GlobalRole    @default(ENGINEER)
+  isVerified    Boolean       @default(false)
+  googleId      String?       @unique
+  githubId      String?       @unique
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  organizations Organization[] @relation("OrgOwner")
+  memberships   TeamMember[]
+  sessions      Session[]
+  activityLogs  ActivityLog[]
+
+  @@map("users")
+}
+
+model Organization {
+  id           String        @id @default(uuid())
+  name         String
+  slug         String        @unique
+  logo         String?
+  plan         String        @default("Enterprise OS")
+  ownerId      String
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  owner        User          @relation("OrgOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  projects     Project[]
+  teams        Team[]
+  members      TeamMember[]
+  invitations  Invitation[]
+  activityLogs ActivityLog[]
+
+  @@map("organizations")
+}
+
+model Project {
+  id                 String       @id @default(uuid())
+  orgId              String
+  name               String
+  slug               String
+  description        String?
+  visibility         Visibility   @default(PRIVATE)
+  techStack          String[]
+  framework          String       @default("React 18")
+  language           String       @default("TypeScript")
+  repoUrl            String
+  deployEnv          String       @default("AWS EKS")
+  healthScore        Int          @default(98)
+  aiIndexingProgress Int          @default(100)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  organization       Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  repositories       Repository[]
+
+  @@unique([orgId, slug])
+  @@map("projects")
+}
+
+model Repository {
+  id            String      @id @default(uuid())
+  projectId     String
+  name          String
+  provider      GitProvider @default(GITHUB)
+  repoUrl       String
+  branch        String      @default("main")
+  loc           Int         @default(14200)
+  codeCoverage  Float       @default(94.2)
+  isConnected   Boolean     @default(true)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  project       Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("repositories")
+}
+
+model Team {
+  id           String       @id @default(uuid())
+  orgId        String
+  name         String
+  description  String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  members      TeamMember[]
+
+  @@map("teams")
+}
+
+model TeamMember {
+  id           String       @id @default(uuid())
+  orgId        String
+  userId       String
+  teamId       String?
+  role         OrgRole      @default(DEVELOPER)
+  status       String       @default("active")
+  joinedAt     DateTime     @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team         Team?        @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@unique([orgId, userId])
+  @@map("team_members")
+}
+
+model Invitation {
+  id           String       @id @default(uuid())
+  orgId        String
+  email        String
+  role         OrgRole      @default(DEVELOPER)
+  token        String       @unique
+  status       String       @default("pending")
+  expiresAt    DateTime
+  createdAt    DateTime     @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@map("invitations")
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  userId       String
+  refreshToken String   @unique
+  ipAddress    String?
+  userAgent    String?
+  isRevoked    Boolean  @default(false)
+  expiresAt    DateTime
+  createdAt    DateTime @default(now())
+
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model ActivityLog {
+  id           String       @id @default(uuid())
+  orgId        String
+  userId       String
+  action       String
+  target       String
+  type         String
+  status       String       @default("completed")
+  metadata     Json?
+  createdAt    DateTime     @default(now())
+
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("activity_logs")
+}
