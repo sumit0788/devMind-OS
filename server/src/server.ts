@@ -199,7 +199,7 @@ const startServer = async () => {
   await connectDatabase();
   httpServer.listen(env.PORT, () => {
     const hasKey = Boolean(env.GEMINI_API_KEY && env.GEMINI_API_KEY.trim().length > 0);
-    logger.info(`[ENV] Loading environment from: ${env.RESOLVED_ENV_PATH}`);
+    logger.info('[ENV] Loading environment configuration');
     logger.info(`[ENV] NODE_ENV: ${env.NODE_ENV ? 'present' : 'absent'}`);
     logger.info(`[ENV] PORT: ${env.PORT ? 'present' : 'absent'} (${env.PORT})`);
     logger.info(`[ENV] DATABASE_URL: ${env.DATABASE_URL ? 'present' : 'absent'}`);
