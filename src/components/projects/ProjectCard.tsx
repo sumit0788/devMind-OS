@@ -23,11 +23,9 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project }) => {
         {/* Top Header */}
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
-            <img
-              src={project.image}
-              alt={project.name}
-              className="w-10 h-10 rounded-xl object-cover border border-white/10 shrink-0 group-hover:scale-105 transition-transform"
-            />
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-cyber-cyan/30 to-blue-600/30 border border-cyber-cyan/40 flex items-center justify-center shrink-0 text-cyber-cyan font-bold font-mono group-hover:scale-105 transition-transform">
+              {project.name ? project.name[0].toUpperCase() : 'P'}
+            </div>
             <div>
               <h3 className="text-base font-bold font-mono text-white group-hover:text-cyber-cyan transition-colors flex items-center gap-1.5">
                 <span>{project.name}</span>

@@ -1,6 +1,6 @@
 import { SimulationAction } from './changeSimulator.js';
 import { ImpactAnalysisResult } from './impactAnalyzer.js';
-import { RiskEvaluation } from './riskEngine.js';
+import { DeterministicRiskScore } from './riskEngine.js';
 
 export interface DigitalTwinRecommendation {
   migrationPlan: { step: number; title: string; instruction: string }[];
@@ -15,7 +15,7 @@ export class RecommendationEngine {
     action: SimulationAction,
     target: string,
     _impact: ImpactAnalysisResult,
-    _risk: RiskEvaluation
+    _risk: DeterministicRiskScore
   ): DigitalTwinRecommendation {
     const migrationPlan = [
       { step: 1, title: 'Branch Creation', instruction: `Create feature branch git checkout -b refactor/sim-${Date.now()}` },

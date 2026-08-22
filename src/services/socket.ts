@@ -1,6 +1,7 @@
 import { io, Socket } from 'socket.io-client';
+import { BACKEND_URL } from '../config/apiConfig';
 
-const SOCKET_URL = 'http://localhost:4000';
+const SOCKET_URL = BACKEND_URL;
 
 class SocketService {
   private socket: Socket | null = null;

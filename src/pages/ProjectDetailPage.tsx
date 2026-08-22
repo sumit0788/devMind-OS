@@ -50,7 +50,9 @@ export const ProjectDetailPage: React.FC = () => {
 
         <div className="flex flex-wrap items-center justify-between border-b border-white/10 pb-4 gap-4">
           <div className="flex items-center gap-3">
-            <img src={project.image} alt={project.name} className="w-12 h-12 rounded-xl object-cover border border-white/10" />
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyber-cyan/30 to-blue-600/30 border border-cyber-cyan/40 flex items-center justify-center shrink-0 text-cyber-cyan font-bold text-lg font-mono">
+              {project.name ? project.name[0].toUpperCase() : 'P'}
+            </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-2xl font-bold font-mono text-white">{project.name}</h1>

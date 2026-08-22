@@ -1,0 +1,9 @@
+# Environment and Secrets
+.env
+*.env
+
+# Dependencies & Build outputs
+node_modules
+dist
+scratch
+scratch_repos

@@ -1,91 +1,107 @@
-import { useState, useEffect } from 'react';
-import { DevMindApi } from '../services/api';
-import { socketService } from '../services/socket';
+import { useCallback } from 'react';
+import { useRepositoryContext, type RepositoryAnalysisPayload } from '../context/RepositoryContext';
+import { API_BASE_URL } from '../config/apiConfig';
 
-export interface LiveAnalysisState {
-  totalLoc: number;
-  totalFiles: number;
-  astSymbolsCount: number;
-  maintainabilityScore: number;
-  vectorIndexCount: number;
-  activeAgentsCount: number;
-  primaryLanguage: string;
-  framework: string;
-  securityReport: any;
-  qualityReport: any;
-  monitoringStatus: any;
-  isLoading: boolean;
-  error: string | null;
+export interface TechStackItem {
+  name: string;
+  category: 'Frontend' | 'Backend' | 'Database' | 'DevOps' | 'Language' | 'Tooling' | 'Security' | 'AI / ML';
 }
 
-export const useRealIntelligence = (repoId = 'devmind-os-main') => {
-  const [state, setState] = useState<LiveAnalysisState>({
-    totalLoc: 14260,
-    totalFiles: 184,
-    astSymbolsCount: 1248,
-    maintainabilityScore: 94.2,
-    vectorIndexCount: 1024,
-    activeAgentsCount: 8,
-    primaryLanguage: 'TypeScript',
-    framework: 'React 18',
-    securityReport: null,
-    qualityReport: null,
-    monitoringStatus: null,
-    isLoading: true,
-    error: null,
-  });
+export interface SecurityVulnerability {
+  id: string;
+  severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
+  file: string;
+  line: number;
+  rule: string;
+  description: string;
+  snippet: string;
+}
 
-  useEffect(() => {
-    let isMounted = true;
+export interface FolderAiExplanation {
+  folderName: string;
+  folderPath: string;
+  category: 'Frontend' | 'Backend' | 'Database' | 'Shared' | 'Config' | 'Tests' | 'Docs' | 'Module' | 'ML';
+  explanation: string;
+  fileCount: number;
+}
 
-    const fetchLiveIntelligence = async () => {
-      try {
-        const [statsData, secData, qualData, monData] = await Promise.allSettled([
-          DevMindApi.getRepoStats(repoId),
-          DevMindApi.getSecurityReport(repoId),
-          DevMindApi.getQualityReport(repoId),
-          DevMindApi.getMonitoringStatus(),
-        ]);
+export interface CodeStats {
+  codeLines: number;
+  commentLines: number;
+  blankLines: number;
+  largestFolder: string;
+  largestFile: string;
+  avgFileSizeLoc: number;
+  avgFunctionSizeLoc: number;
+  avgClassSizeLoc: number;
+}
 
-        if (!isMounted) return;
+export interface ProjectStructureSummary {
+  hasFrontend: boolean;
+  hasBackend: boolean;
+  hasShared: boolean;
+  hasPrisma: boolean;
+  hasDocker: boolean;
+  hasTests: boolean;
+  hasDocs: boolean;
+  detectedFolders: string[];
+}
 
-        setState((prev) => ({
-          ...prev,
-          totalLoc: statsData.status === 'fulfilled' ? statsData.value.scanResult.totalLOC || 14260 : 14260,
-          totalFiles: statsData.status === 'fulfilled' ? statsData.value.scanResult.totalFiles || 184 : 184,
-          astSymbolsCount: statsData.status === 'fulfilled' ? (statsData.value.scanResult.totalFiles * 7) || 1248 : 1248,
-          primaryLanguage: statsData.status === 'fulfilled' ? statsData.value.detection.primaryLanguage || 'TypeScript' : 'TypeScript',
-          framework: statsData.status === 'fulfilled' ? statsData.value.detection.framework || 'React 18' : 'React 18',
-          securityReport: secData.status === 'fulfilled' ? secData.value : null,
-          qualityReport: qualData.status === 'fulfilled' ? qualData.value : null,
-          maintainabilityScore: qualData.status === 'fulfilled' ? qualData.value.maintainabilityScore || 94.2 : 94.2,
-          monitoringStatus: monData.status === 'fulfilled' ? monData.value : null,
-          isLoading: false,
-        }));
-      } catch (err: any) {
-        if (isMounted) {
-          setState((prev) => ({ ...prev, isLoading: false, error: err.message }));
+export type RepositoryAnalysis = RepositoryAnalysisPayload;
+
+export interface IngestionProgress {
+  percentage: number;
+  stageNumber: number;
+  stageName: string;
+  isIngesting: boolean;
+  error?: string | null;
+}
+
+export const useRealIntelligence = () => {
+  const {
+    currentRepo,
+    isScanning,
+    scanProgress,
+    currentStageText,
+    scanError,
+    refreshActiveRepo,
+    selectRepository: contextSelectRepository,
+  } = useRepositoryContext();
+
+  const chatWithRepo = useCallback(async (question: string): Promise<string> => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/intelligence/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && json.data?.answer) {
+          return json.data.answer;
         }
       }
-    };
+      return 'Unable to answer question from repository context.';
+    } catch (err: any) {
+      return `AI Chat Error: ${err.message || 'Failed to query repository intelligence engine'}`;
+    }
+  }, []);
 
-    fetchLiveIntelligence();
+  const stageNumber = Math.max(1, Math.min(9, Math.ceil((scanProgress / 100) * 9)));
 
-    // Connect Socket.IO for live telemetry updates
-    const socket = socketService.connect();
-    socketService.joinRepoScan(repoId);
-
-    const handleScanProgress = (data: any) => {
-      console.log('[Socket.IO Telemetry] Scan Progress:', data);
-    };
-
-    socket.on('repo_scan_progress', handleScanProgress);
-
-    return () => {
-      isMounted = false;
-      socket.off('repo_scan_progress', handleScanProgress);
-    };
-  }, [repoId]);
-
-  return state;
+  return {
+    activeRepo: currentRepo,
+    isLoading: isScanning,
+    error: scanError,
+    progress: {
+      percentage: scanProgress,
+      stageNumber,
+      stageName: currentStageText,
+      isIngesting: isScanning,
+      error: scanError,
+    },
+    fetchActiveRepo: refreshActiveRepo,
+    selectRepository: contextSelectRepository,
+    chatWithRepo,
+  };
 };

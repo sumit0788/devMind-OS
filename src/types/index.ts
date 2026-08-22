@@ -2,9 +2,12 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  avatar: string;
-  role: 'Engineering Lead' | 'Staff Architect' | 'Senior Developer' | 'DevOps Engineer';
-  workspace: string;
+  avatar?: string | null;
+  provider: 'google' | 'github' | 'jwt' | 'guest';
+  googleId?: string;
+  githubId?: string;
+  role: string;
+  workspace?: string;
 }
 
 export interface Workspace {
@@ -33,7 +36,6 @@ export interface TeamMember {
   id: string;
   name: string;
   email: string;
-  avatar: string;
   role: 'Owner' | 'Admin' | 'Developer' | 'Viewer';
   status: 'active' | 'invited';
   projectsCount: number;
@@ -50,7 +52,6 @@ export interface Project {
   framework: string;
   language: string;
   repoUrl: string;
-  image: string;
   tags: string[];
   deployEnv: string;
   healthScore: number;
@@ -65,7 +66,6 @@ export interface Commit {
   hash: string;
   author: {
     name: string;
-    avatar: string;
   };
   message: string;
   branch: string;
@@ -102,7 +102,6 @@ export interface ActivityLog {
   id: string;
   user: {
     name: string;
-    avatar: string;
     role: string;
   };
   action: string;

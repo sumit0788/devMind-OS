@@ -4,8 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
+    "dev": "concurrently -k -p \"[{name}]\" -n \"BACKEND,FRONTEND\" -c \"cyan.bold,magenta.bold\" \"npm --prefix server run dev\" \"vite\"",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "vite",
+    "build": "npm --prefix server run build && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
@@ -26,6 +28,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.4",
     "autoprefixer": "^10.4.19",
+    "concurrently": "^8.2.2",
     "oxlint": "^1.75.0",
     "postcss": "^8.4.38",
     "tailwindcss": "^4.0.0",

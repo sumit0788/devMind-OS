@@ -6,11 +6,26 @@ import { DevOpsValidator } from '../enterprise/devops/devopsValidator.js';
 import { LiveMonitor } from '../enterprise/monitoring/liveMonitor.js';
 import { RefactorEngine } from '../enterprise/refactoring/refactorEngine.js';
 import { EnterpriseAudit } from '../enterprise/audit/enterpriseAudit.js';
+import { GithubIngestionService } from '../services/githubIngestionService.js';
+import path from 'path';
+import fs from 'fs';
 
 export class EnterpriseController {
+  private static getActiveRepoPath(): string {
+    const active = GithubIngestionService.getActiveAnalysis();
+    if (active && active.repositoryId) {
+      const scratchDir = path.resolve(process.cwd(), 'scratch', 'repos', active.repositoryId);
+      if (fs.existsSync(scratchDir)) {
+        return scratchDir;
+      }
+    }
+    return process.cwd();
+  }
+
   static async getSecurityReport(_req: Request, res: Response, next: NextFunction) {
     try {
-      const report = SecurityScanner.scan(process.cwd());
+      const targetDir = EnterpriseController.getActiveRepoPath();
+      const report = SecurityScanner.scan(targetDir);
       res.status(200).json({
         success: true,
         data: report,
@@ -22,7 +37,8 @@ export class EnterpriseController {
 
   static async getQualityReport(_req: Request, res: Response, next: NextFunction) {
     try {
-      const report = CodeQualityEngine.analyze(process.cwd());
+      const targetDir = EnterpriseController.getActiveRepoPath();
+      const report = CodeQualityEngine.analyze(targetDir);
       res.status(200).json({
         success: true,
         data: report,
@@ -34,7 +50,8 @@ export class EnterpriseController {
 
   static async getPerformanceReport(_req: Request, res: Response, next: NextFunction) {
     try {
-      const report = PerfAnalyzer.analyze(process.cwd());
+      const targetDir = EnterpriseController.getActiveRepoPath();
+      const report = PerfAnalyzer.analyze(targetDir);
       res.status(200).json({
         success: true,
         data: report,
@@ -46,7 +63,8 @@ export class EnterpriseController {
 
   static async getDevOpsReport(_req: Request, res: Response, next: NextFunction) {
     try {
-      const report = DevOpsValidator.validate(process.cwd());
+      const targetDir = EnterpriseController.getActiveRepoPath();
+      const report = DevOpsValidator.validate(targetDir);
       res.status(200).json({
         success: true,
         data: report,
@@ -70,7 +88,8 @@ export class EnterpriseController {
 
   static async getRefactorSuggestions(_req: Request, res: Response, next: NextFunction) {
     try {
-      const suggestions = RefactorEngine.suggest(process.cwd());
+      const targetDir = EnterpriseController.getActiveRepoPath();
+      const suggestions = RefactorEngine.suggest(targetDir);
       res.status(200).json({
         success: true,
         data: suggestions,
@@ -82,7 +101,8 @@ export class EnterpriseController {
 
   static async getConsolidatedAudit(_req: Request, res: Response, next: NextFunction) {
     try {
-      const audit = EnterpriseAudit.generateConsolidatedAudit(process.cwd());
+      const targetDir = EnterpriseController.getActiveRepoPath();
+      const audit = EnterpriseAudit.generateConsolidatedAudit(targetDir);
       res.status(200).json({
         success: true,
         data: audit,

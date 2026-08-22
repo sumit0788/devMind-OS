@@ -15,7 +15,9 @@ export const ProjectActivityTab: React.FC = () => {
         {mockCommits.map((c) => (
           <div key={c.id} className="flex items-center justify-between p-3.5 rounded-xl bg-void-900/80 border border-white/5">
             <div className="flex items-center gap-3">
-              <img src={c.author.avatar} alt={c.author.name} className="w-8 h-8 rounded-lg object-cover border border-white/10" />
+              <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-cyber-cyan/30 to-purple-500/30 border border-cyber-cyan/40 flex items-center justify-center text-xs font-bold text-cyber-cyan shrink-0">
+                {c.author.name ? c.author.name[0].toUpperCase() : 'A'}
+              </div>
               <div>
                 <div className="font-semibold text-white">{c.message}</div>
                 <div className="text-[10px] text-slate-400 font-mono mt-0.5">

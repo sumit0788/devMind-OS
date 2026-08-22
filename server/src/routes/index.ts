@@ -9,6 +9,8 @@ import reasoningRoutes from './reasoning.routes.js';
 import agentsRoutes from './agents.routes.js';
 import enterpriseRoutes from './enterprise.routes.js';
 import twinRoutes from './twin.routes.js';
+import githubRoutes from './github.routes.js';
+import historyRoutes from './history.routes.js';
 
 const router = Router();
 
@@ -22,5 +24,7 @@ router.use('/reasoning', reasoningRoutes);
 router.use('/agents', agentsRoutes);
 router.use('/enterprise', enterpriseRoutes);
 router.use('/twin', twinRoutes);
+router.use('/github', githubRoutes);
+router.use('/history', historyRoutes);
 
 export default router;

@@ -22,7 +22,6 @@ export const ProjectsPage: React.FC = () => {
       framework: newProj.framework || 'React',
       language: newProj.language || 'TypeScript',
       repoUrl: newProj.repoUrl || 'https://github.com/devmind-os/new-project',
-      image: newProj.image || 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600&auto=format&fit=crop&q=80',
       tags: newProj.tags || ['Core'],
       deployEnv: newProj.deployEnv || 'AWS EKS',
       healthScore: 98,

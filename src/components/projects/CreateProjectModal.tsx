@@ -38,7 +38,6 @@ export const CreateProjectModal: React.FC<CreateProjectModalProps> = ({
       techStack: [framework, language, 'Tailwind CSS', 'Vite'],
       repoUrl,
       deployEnv,
-      image: 'https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=600&auto=format&fit=crop&q=80',
       tags: [framework, language, 'Cloud'],
       healthScore: 98,
       branchesCount: 4,

@@ -1,5 +1,5 @@
 import { ImpactAnalysisResult } from './impactAnalyzer.js';
-import { RiskEvaluation } from './riskEngine.js';
+import { DeterministicRiskScore } from './riskEngine.js';
 import { DigitalTwinRecommendation } from './recommendationEngine.js';
 import { TimelinePhase } from './timelineEngine.js';
 
@@ -8,7 +8,7 @@ export interface DigitalTwinFullReport {
   target: string;
   action: string;
   impact: ImpactAnalysisResult;
-  risk: RiskEvaluation;
+  risk: DeterministicRiskScore;
   recommendations: DigitalTwinRecommendation;
   timeline: TimelinePhase[];
   markdownReport: string;
@@ -20,7 +20,7 @@ export class TwinReportGenerator {
     target: string,
     action: string,
     impact: ImpactAnalysisResult,
-    risk: RiskEvaluation,
+    risk: DeterministicRiskScore,
     recommendations: DigitalTwinRecommendation,
     timeline: TimelinePhase[]
   ): DigitalTwinFullReport {
@@ -30,16 +30,16 @@ export class TwinReportGenerator {
 *Generated at: ${new Date().toISOString()}*
 
 ## Executive Risk Summary
-- **Risk Score**: ${risk.riskScore} / 100 (${risk.complexity} Risk)
-- **Breaking Changes Count**: ${risk.breakingChangesCount}
-- **Estimated Refactoring Hours**: ${risk.estimatedRefactoringHours} hrs
-- **Affected Files**: ${risk.estimatedFilesChanged}
+- **Risk Score**: ${risk.score} / 100 (${risk.category} Risk)
+- **Final Verdict**: ${risk.finalVerdict}
+- **Affected Files Count**: ${impact.blastRadius.affectedFilesCount}
+- **Affected APIs Count**: ${impact.blastRadius.affectedApisCount}
 
 ## Impacted Artifacts
-- **Direct Dependencies**: ${impact.directDependenciesCount}
-- **Indirect Dependencies**: ${impact.indirectDependenciesCount}
+- **Direct Dependencies**: ${impact.blastRadius.directImpactFiles.length}
+- **Indirect Dependencies**: ${impact.blastRadius.indirectImpactFiles.length}
 - **Affected Files**:
-${impact.affectedFiles.map((f) => `  - \`${f}\``).join('\n')}
+${impact.blastRadius.directImpactFiles.concat(impact.blastRadius.indirectImpactFiles).map((f) => `  - \`${f}\``).join('\n')}
 
 ## Migration Steps
 ${recommendations.migrationPlan.map((m) => `${m.step}. **${m.title}**: ${m.instruction}`).join('\n')}

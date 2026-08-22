@@ -4,7 +4,9 @@
  * multi-agent swarms, security scanning, digital twin simulation, and AI Radar.
  */
 
-const API_BASE = 'http://localhost:4000/api/v1';
+import { API_BASE_URL } from '../config/apiConfig';
+
+const API_BASE = API_BASE_URL;
 
 export class DevMindApi {
   private static async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {

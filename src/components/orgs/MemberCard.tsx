@@ -14,11 +14,9 @@ export const MemberCard: React.FC<MemberCardProps> = ({ member, onRoleChange }) 
     <Card interactive glowColor="indigo" className="p-5 flex flex-col justify-between space-y-4">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <img
-            src={member.avatar}
-            alt={member.name}
-            className="w-11 h-11 rounded-xl object-cover border border-white/10 shrink-0"
-          />
+          <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-cyber-cyan/30 to-purple-500/30 border border-cyber-cyan/40 flex items-center justify-center text-sm font-bold text-cyber-cyan shrink-0">
+            {member.name ? member.name[0].toUpperCase() : 'M'}
+          </div>
           <div>
             <h4 className="text-sm font-bold text-white font-mono leading-tight">{member.name}</h4>
             <div className="flex items-center gap-1 text-xs text-slate-400 font-sans mt-0.5">

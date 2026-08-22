@@ -36,7 +36,7 @@ export class OrgService {
     const org = await prisma.organization.findUnique({
       where: { id: orgId },
       include: {
-        members: { include: { user: { select: { id: true, name: true, email: true, avatar: true } } } },
+        members: { include: { user: { select: { id: true, name: true, email: true } } } },
         projects: true,
         teams: true,
       },

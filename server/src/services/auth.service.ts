@@ -5,6 +5,9 @@ import { ApiError } from '../middleware/error.middleware.js';
 import { GlobalRole } from '@prisma/client';
 
 export class AuthService {
+  /**
+   * Register a new user with Email, Password and Name
+   */
   static async register(data: { name: string; email: string; password: string }) {
     const existing = await prisma.user.findUnique({ where: { email: data.email } });
     if (existing) {
@@ -19,6 +22,8 @@ export class AuthService {
         email: data.email,
         password: hashedPassword,
         role: GlobalRole.ENGINEER,
+        provider: 'credentials',
+        isVerified: true,
       },
     });
 
@@ -28,6 +33,7 @@ export class AuthService {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
 
+    // Save refresh session to Prisma DB
     await prisma.session.create({
       data: {
         userId: user.id,
@@ -37,12 +43,22 @@ export class AuthService {
     });
 
     return {
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        provider: user.provider,
+        createdAt: user.createdAt,
+      },
       accessToken,
       refreshToken,
     };
   }
 
+  /**
+   * Authenticate User with Email & Password
+   */
   static async login(data: { email: string; password: string }) {
     const user = await prisma.user.findUnique({ where: { email: data.email } });
     if (!user || !user.password) {
@@ -69,12 +85,22 @@ export class AuthService {
     });
 
     return {
-      user: { id: user.id, email: user.email, name: user.name, role: user.role },
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        provider: user.provider,
+        createdAt: user.createdAt,
+      },
       accessToken,
       refreshToken,
     };
   }
 
+  /**
+   * Issue new Access Token using valid Refresh Token
+   */
   static async refresh(refreshToken: string) {
     const payload = verifyRefreshToken(refreshToken);
 
@@ -83,14 +109,24 @@ export class AuthService {
       throw new ApiError(401, 'Invalid or expired refresh token');
     }
 
-    const accessToken = generateAccessToken({ userId: payload.userId, email: payload.email, role: payload.role });
+    const user = await prisma.user.findUnique({ where: { id: payload.userId } });
+    if (!user) {
+      throw new ApiError(401, 'User account associated with token no longer exists');
+    }
+
+    const accessToken = generateAccessToken({ userId: user.id, email: user.email, role: user.role });
     return { accessToken };
   }
 
-  static async logout(refreshToken: string) {
-    await prisma.session.updateMany({
-      where: { refreshToken },
-      data: { isRevoked: true },
-    });
+  /**
+   * Revoke session on logout
+   */
+  static async logout(refreshToken?: string) {
+    if (refreshToken) {
+      await prisma.session.updateMany({
+        where: { refreshToken },
+        data: { isRevoked: true },
+      });
+    }
   }
 }

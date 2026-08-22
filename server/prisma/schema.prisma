@@ -38,11 +38,12 @@ model User {
   email         String        @unique
   password      String?
   name          String
-  avatar        String?
+  provider      String        @default("google")
   role          GlobalRole    @default(ENGINEER)
-  isVerified    Boolean       @default(false)
+  isVerified    Boolean       @default(true)
   googleId      String?       @unique
   githubId      String?       @unique
+  githubToken   String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -50,6 +51,9 @@ model User {
   memberships   TeamMember[]
   sessions      Session[]
   activityLogs  ActivityLog[]
+  repositoryHistories RepositoryHistory[]
+  aiConversations     AIConversation[]
+  changeSimulations   ChangeSimulationHistory[]
 
   @@map("users")
 }
@@ -192,4 +196,75 @@ model ActivityLog {
   user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("activity_logs")
+}
+
+model RepositoryHistory {
+  id                   String   @id @default(uuid())
+  userId               String
+  repoName             String
+  owner                String
+  fullName             String
+  repoUrl              String
+  defaultBranch        String   @default("main")
+  provider             String   @default("GITHUB")
+  healthGrade          String   @default("A")
+  maintainabilityScore Int      @default(85)
+  totalFiles           Int      @default(0)
+  totalLoc             Int      @default(0)
+  primaryLanguage      String   @default("TypeScript")
+  framework            String   @default("React")
+  techStack            String[]
+  analysisData         Json
+  scannedAt            DateTime @default(now())
+
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, fullName])
+  @@map("repository_histories")
+}
+
+model AIConversation {
+  id           String      @id @default(uuid())
+  userId       String
+  repositoryId String
+  title        String
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  user         User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     AIMessage[]
+
+  @@map("ai_conversations")
+}
+
+model AIMessage {
+  id             String         @id @default(uuid())
+  conversationId String
+  sender         String         // 'user' | 'assistant'
+  content        String
+  createdAt      DateTime       @default(now())
+
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@map("ai_messages")
+}
+
+model ChangeSimulationHistory {
+  id                      String   @id @default(uuid())
+  userId                  String
+  repositoryFullName      String
+  targetName              String
+  targetType              String
+  riskScore               Int
+  riskCategory            String
+  affectedFilesCount      Int
+  affectedApisCount       Int
+  affectedComponentsCount Int
+  finalVerdict            String
+  simulationData          Json
+  createdAt               DateTime @default(now())
+
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("change_simulation_histories")
 }

@@ -13,7 +13,7 @@ export const AppLayout: React.FC = () => {
       {/* Background Floating Canvas & Particles */}
       <AmbientCanvas />
 
-      {/* Top Header */}
+      {/* Top Application Navbar */}
       <Header />
 
       {/* Main OS Body: Sidebar + Dynamic Workspace View */}

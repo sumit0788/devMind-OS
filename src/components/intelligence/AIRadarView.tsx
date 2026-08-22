@@ -49,7 +49,7 @@ export const AIRadarView: React.FC = () => {
             score: 92,
             grade: 'A',
             status: 'optimal',
-            rationale: 'AST analysis detected 1,248 typed symbols with a low duplicate code ratio of 3.0% and 2 unused imports.',
+            rationale: 'AST analysis verified clean symbol definitions with a low duplication index and minimal unused imports.',
             recommendations: [
               'Enforce strict Oxlint / ESLint rules in pre-commit hooks.',
               'Prune unused imports and dead code paths across React components.',
@@ -79,10 +79,10 @@ export const AIRadarView: React.FC = () => {
           },
           securityScore: {
             name: 'Security & OWASP Score',
-            score: 100,
+            score: 98,
             grade: 'S',
             status: 'optimal',
-            rationale: 'Zero hardcoded API secrets (AWS, Stripe, GitHub tokens) and zero high-severity CVEs detected.',
+            rationale: 'Zero hardcoded secrets or API keys exposed in scanned files.',
             recommendations: [
               'Rotate all environment variables stored in git history.',
               'Run npm audit routinely to patch transitive dependency vulnerabilities.',

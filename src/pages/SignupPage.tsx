@@ -5,7 +5,8 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { AmbientCanvas } from '../components/ui/AmbientCanvas';
 import { useAuth } from '../context/AuthContext';
-import { Cpu, Mail, Lock, User, Layers, ArrowRight } from 'lucide-react';
+import { Cpu, Mail, Lock, User as UserIcon, Layers, ArrowRight } from 'lucide-react';
+import type { User } from '../types';
 
 export const SignupPage: React.FC = () => {
   const [name, setName] = useState('');
@@ -20,11 +21,20 @@ export const SignupPage: React.FC = () => {
     e.preventDefault();
     setIsLoading(true);
 
+    const newUser: User = {
+      id: 'usr_new_1',
+      name: name || 'DevMind Developer',
+      email: email || 'developer@devmind.os',
+      provider: 'jwt',
+      role: 'Engineering Lead',
+      workspace: workspaceName || 'Acme Platform',
+    };
+
     setTimeout(() => {
-      login(email || 'new.lead@devmind.os');
+      login(newUser);
       setIsLoading(false);
       navigate('/app/overview');
-    }, 600);
+    }, 500);
   };
 
   return (
@@ -54,7 +64,7 @@ export const SignupPage: React.FC = () => {
               placeholder="Elena Rostova"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              leftIcon={<User className="w-4 h-4 text-slate-400" />}
+              leftIcon={<UserIcon className="w-4 h-4 text-slate-400" />}
               required
             />
 

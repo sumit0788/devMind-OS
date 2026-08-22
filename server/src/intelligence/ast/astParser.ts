@@ -1,135 +1,188 @@
-import * as parser from '@babel/parser';
-import traverseModule from '@babel/traverse';
 import fs from 'fs';
-
-// Handle ESM / CommonJS import interop for babel traverse
-const traverse = (traverseModule as any).default || traverseModule;
+import path from 'path';
+import { parse } from '@babel/parser';
 
 export interface AstSymbol {
   name: string;
-  kind: 'function' | 'class' | 'method' | 'interface' | 'import' | 'export' | 'component' | 'hook';
+  kind: 'function' | 'class' | 'interface' | 'variable' | 'component' | 'route' | 'model' | 'controller' | 'service' | 'middleware' | 'hook' | 'socket';
   line: number;
 }
 
 export interface FileAstResult {
   filePath: string;
-  imports: string[];
-  exports: string[];
+  parserEngine: 'BABEL_AST' | 'POLYGLOT_REGEX' | 'UNSUPPORTED_TEXT';
   functions: string[];
   classes: string[];
   components: string[];
+  routes: string[];
+  models: string[];
+  controllers: string[];
+  services: string[];
+  middleware: string[];
   hooks: string[];
+  socketEvents: string[];
+  imports: string[];
+  exports: string[];
   symbols: AstSymbol[];
+  complexityScore: number;
 }
 
 export class AstParser {
   static parseFile(filePath: string): FileAstResult {
-    const symbols: AstSymbol[] = [];
-    const imports: string[] = [];
-    const exports: string[] = [];
+    const ext = path.extname(filePath).toLowerCase();
     const functions: string[] = [];
     const classes: string[] = [];
     const components: string[] = [];
+    const routes: string[] = [];
+    const models: string[] = [];
+    const controllers: string[] = [];
+    const services: string[] = [];
+    const middleware: string[] = [];
     const hooks: string[] = [];
+    const socketEvents: string[] = [];
+    const imports: string[] = [];
+    const exports: string[] = [];
+    const symbols: AstSymbol[] = [];
+    let complexityScore = 1;
+    let parserEngine: FileAstResult['parserEngine'] = 'POLYGLOT_REGEX';
 
     try {
-      const code = fs.readFileSync(filePath, 'utf8');
+      const content = fs.readFileSync(filePath, 'utf-8');
 
-      const ast = parser.parse(code, {
-        sourceType: 'module',
-        plugins: [
-          'typescript',
-          'jsx',
-          'classProperties',
-          'decorators-legacy',
-          'dynamicImport',
-          'exportDefaultFrom',
-          'objectRestSpread',
-          'asyncGenerators',
-        ],
-      });
-
-      traverse(ast, {
-        ImportDeclaration(path: any) {
-          const source = path.node.source.value;
-          imports.push(source);
-          symbols.push({
-            name: source,
-            kind: 'import',
-            line: path.node.loc?.start.line || 1,
+      // Use Babel AST Parser for JS, JSX, TS, TSX files
+      if (['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs'].includes(ext)) {
+        try {
+          const ast = parse(content, {
+            sourceType: 'module',
+            plugins: [
+              'typescript',
+              'jsx',
+              'classProperties',
+              'decorators-legacy',
+              'objectRestSpread',
+              'dynamicImport',
+            ],
+            errorRecovery: true,
           });
-        },
 
-        ExportNamedDeclaration(path: any) {
-          if (path.node.declaration?.id?.name) {
-            const name = path.node.declaration.id.name;
-            exports.push(name);
-            symbols.push({
-              name,
-              kind: 'export',
-              line: path.node.loc?.start.line || 1,
+          parserEngine = 'BABEL_AST';
+
+          // Traverse AST Program statements
+          if (ast.program && Array.isArray(ast.program.body)) {
+            ast.program.body.forEach((node: any) => {
+              const line = node.loc?.start?.line || 1;
+
+              // ImportDeclarations
+              if (node.type === 'ImportDeclaration') {
+                const importSource = node.source?.value || '';
+                imports.push(`import from '${importSource}'`);
+              }
+
+              // ExportNamedDeclaration / ExportDefaultDeclaration
+              if (node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration') {
+                exports.push(`export ${node.declaration?.id?.name || 'default'}`);
+              }
+
+              // FunctionDeclarations
+              if (node.type === 'FunctionDeclaration' && node.id?.name) {
+                const funcName = node.id.name;
+                functions.push(funcName);
+                symbols.push({ name: funcName, kind: 'function', line });
+
+                if (funcName.startsWith('use') && /^[a-z]/.test(funcName)) hooks.push(funcName);
+                if (/^[A-Z]/.test(funcName) && (ext === '.tsx' || ext === '.jsx')) components.push(funcName);
+              }
+
+              // ClassDeclarations
+              if (node.type === 'ClassDeclaration' && node.id?.name) {
+                const className = node.id.name;
+                classes.push(className);
+                symbols.push({ name: className, kind: 'class', line });
+              }
+
+              // VariableDeclarations (Arrow functions / Components)
+              if (node.type === 'VariableDeclaration' && Array.isArray(node.declarations)) {
+                node.declarations.forEach((decl: any) => {
+                  if (decl.id?.name) {
+                    const varName = decl.id.name;
+                    if (decl.init?.type === 'ArrowFunctionExpression' || decl.init?.type === 'FunctionExpression') {
+                      functions.push(varName);
+                      symbols.push({ name: varName, kind: 'function', line });
+                      if (varName.startsWith('use') && /^[a-z]/.test(varName)) hooks.push(varName);
+                      if (/^[A-Z]/.test(varName) && (ext === '.tsx' || ext === '.jsx')) components.push(varName);
+                    }
+                  }
+                });
+              }
             });
           }
-        },
+        } catch {
+          // Fall back to polyglot regex parser if Babel AST recovery fails
+          parserEngine = 'POLYGLOT_REGEX';
+        }
+      }
 
-        FunctionDeclaration(path: any) {
-          if (path.node.id?.name) {
-            const name = path.node.id.name;
-            functions.push(name);
+      // If non-JS/TS file or fallback, use Polyglot Regex Parser
+      if (parserEngine === 'POLYGLOT_REGEX') {
+        const lines = content.split('\n');
 
-            let kind: AstSymbol['kind'] = 'function';
-            if (name.startsWith('use')) {
-              kind = 'hook';
-              hooks.push(name);
-            } else if (name[0] === name[0].toUpperCase()) {
-              kind = 'component';
-              components.push(name);
-            }
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const lineNum = i + 1;
+          const trimmed = line.trim();
 
-            symbols.push({
-              name,
-              kind,
-              line: path.node.loc?.start.line || 1,
-            });
+          if (/\b(if|else if|for|while|switch|case|catch|\?\s*:)\b/.test(trimmed)) {
+            complexityScore++;
           }
-        },
 
-        ClassDeclaration(path: any) {
-          if (path.node.id?.name) {
-            const name = path.node.id.name;
-            classes.push(name);
-            symbols.push({
-              name,
-              kind: 'class',
-              line: path.node.loc?.start.line || 1,
-            });
+          if (trimmed.startsWith('import ') || trimmed.startsWith('from ') || trimmed.includes('require(')) {
+            imports.push(trimmed);
           }
-        },
 
-        TSInterfaceDeclaration(path: any) {
-          if (path.node.id?.name) {
-            const name = path.node.id.name;
-            symbols.push({
-              name,
-              kind: 'interface',
-              line: path.node.loc?.start.line || 1,
-            });
+          if (trimmed.startsWith('export ')) {
+            exports.push(trimmed);
           }
-        },
-      });
-    } catch (e) {
-      // Gracefully handle files with syntax variations or non-JS code
+
+          // Functions (JS / TS / Python / Go / Rust)
+          const funcMatch =
+            trimmed.match(/(?:function|def|fn|func)\s+([a-zA-Z0-9_$]+)/) ||
+            trimmed.match(/const\s+([a-zA-Z0-9_$]+)\s*=\s*(?:\([^)]*\)|[a-zA-Z0-9_$]+)\s*=>/);
+          if (funcMatch) {
+            const funcName = funcMatch[1];
+            functions.push(funcName);
+            symbols.push({ name: funcName, kind: 'function', line: lineNum });
+          }
+
+          // Classes / Structs
+          const classMatch = trimmed.match(/(?:class|struct|interface|type)\s+([a-zA-Z0-9_$]+)/);
+          if (classMatch) {
+            const className = classMatch[1];
+            classes.push(className);
+            symbols.push({ name: className, kind: 'class', line: lineNum });
+          }
+        }
+      }
+    } catch {
+      parserEngine = 'UNSUPPORTED_TEXT';
     }
 
     return {
       filePath,
-      imports,
-      exports,
+      parserEngine,
       functions,
       classes,
       components,
+      routes,
+      models,
+      controllers,
+      services,
+      middleware,
       hooks,
+      socketEvents,
+      imports,
+      exports,
       symbols,
+      complexityScore,
     };
   }
 }

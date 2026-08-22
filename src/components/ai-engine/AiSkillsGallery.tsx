@@ -21,11 +21,9 @@ export const AiSkillsGallery: React.FC = () => {
           <Card key={agent.id} interactive glowColor="cyan" className="p-5 space-y-4 flex flex-col justify-between">
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <img
-                  src={agent.avatar}
-                  alt={agent.name}
-                  className="w-12 h-12 rounded-xl object-cover border border-white/10 shrink-0"
-                />
+                <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyber-cyan/30 to-purple-500/30 border border-cyber-cyan/40 flex items-center justify-center shrink-0 text-cyber-cyan font-bold text-sm font-mono">
+                  {agent.name ? agent.name[0].toUpperCase() : 'A'}
+                </div>
                 <div>
                   <h4 className="text-sm font-bold text-white font-mono leading-tight">{agent.name}</h4>
                   <p className="text-[11px] text-cyber-cyan font-mono mt-0.5">{agent.role}</p>

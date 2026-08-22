@@ -18,9 +18,9 @@ export class PerfAnalyzer {
     const cpuCores = os.cpus().length;
     const systemLoadAvg = os.loadavg();
 
-    const largestFiles = scan.largestFiles.slice(0, 5).map((f) => ({
-      path: f.path,
-      sizeKb: Math.round(f.sizeBytes / 1024 * 10) / 10,
+    const largestFiles = (scan.largestFiles || []).slice(0, 5).map((f) => ({
+      path: f.relativePath || f.absolutePath,
+      sizeKb: Math.round((f.sizeBytes / 1024) * 10) / 10,
     }));
 
     const bottlenecks = [

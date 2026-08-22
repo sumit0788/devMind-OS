@@ -2,9 +2,21 @@ import rateLimit from 'express-rate-limit';
 
 export const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per windowMs
+  max: 10000, // High limit per IP for real-time telemetry polling
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => {
+    // Skip rate limiting for telemetry, polling, and local development requests
+    if (
+      req.path.includes('debug-state') ||
+      req.path.includes('health') ||
+      req.path.includes('telemetry') ||
+      process.env.NODE_ENV === 'development'
+    ) {
+      return true;
+    }
+    return false;
+  },
   message: {
     success: false,
     message: 'Too many requests from this IP, please try again after 15 minutes',
@@ -13,7 +25,7 @@ export const apiLimiter = rateLimit({
 
 export const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 15, // Limit authentication requests to 15 per 15 minutes
+  max: 50,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
