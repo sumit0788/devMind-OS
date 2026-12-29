@@ -6,25 +6,12 @@ import { DevOpsValidator } from '../enterprise/devops/devopsValidator.js';
 import { LiveMonitor } from '../enterprise/monitoring/liveMonitor.js';
 import { RefactorEngine } from '../enterprise/refactoring/refactorEngine.js';
 import { EnterpriseAudit } from '../enterprise/audit/enterpriseAudit.js';
-import { GithubIngestionService } from '../services/githubIngestionService.js';
-import path from 'path';
-import fs from 'fs';
+import { activeProjectDirectory } from '../services/activeProject.js';
 
 export class EnterpriseController {
-  private static getActiveRepoPath(): string {
-    const active = GithubIngestionService.getActiveAnalysis();
-    if (active && active.repositoryId) {
-      const scratchDir = path.resolve(process.cwd(), 'scratch', 'repos', active.repositoryId);
-      if (fs.existsSync(scratchDir)) {
-        return scratchDir;
-      }
-    }
-    return process.cwd();
-  }
-
   static async getSecurityReport(_req: Request, res: Response, next: NextFunction) {
     try {
-      const targetDir = EnterpriseController.getActiveRepoPath();
+      const targetDir = activeProjectDirectory();
       const report = SecurityScanner.scan(targetDir);
       res.status(200).json({
         success: true,
@@ -37,7 +24,7 @@ export class EnterpriseController {
 
   static async getQualityReport(_req: Request, res: Response, next: NextFunction) {
     try {
-      const targetDir = EnterpriseController.getActiveRepoPath();
+      const targetDir = activeProjectDirectory();
       const report = CodeQualityEngine.analyze(targetDir);
       res.status(200).json({
         success: true,
@@ -50,7 +37,7 @@ export class EnterpriseController {
 
   static async getPerformanceReport(_req: Request, res: Response, next: NextFunction) {
     try {
-      const targetDir = EnterpriseController.getActiveRepoPath();
+      const targetDir = activeProjectDirectory();
       const report = PerfAnalyzer.analyze(targetDir);
       res.status(200).json({
         success: true,
@@ -63,7 +50,7 @@ export class EnterpriseController {
 
   static async getDevOpsReport(_req: Request, res: Response, next: NextFunction) {
     try {
-      const targetDir = EnterpriseController.getActiveRepoPath();
+      const targetDir = activeProjectDirectory();
       const report = DevOpsValidator.validate(targetDir);
       res.status(200).json({
         success: true,
@@ -88,7 +75,7 @@ export class EnterpriseController {
 
   static async getRefactorSuggestions(_req: Request, res: Response, next: NextFunction) {
     try {
-      const targetDir = EnterpriseController.getActiveRepoPath();
+      const targetDir = activeProjectDirectory();
       const suggestions = RefactorEngine.suggest(targetDir);
       res.status(200).json({
         success: true,
@@ -101,7 +88,7 @@ export class EnterpriseController {
 
   static async getConsolidatedAudit(_req: Request, res: Response, next: NextFunction) {
     try {
-      const targetDir = EnterpriseController.getActiveRepoPath();
+      const targetDir = activeProjectDirectory();
       const audit = EnterpriseAudit.generateConsolidatedAudit(targetDir);
       res.status(200).json({
         success: true,

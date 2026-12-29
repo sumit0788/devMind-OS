@@ -8,7 +8,6 @@ import {
   Sparkles,
   HelpCircle,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 
 export interface HurtingFactor {
   filePath: string;
@@ -47,7 +46,6 @@ export const MaintainabilityBreakdownModal: React.FC<MaintainabilityBreakdownMod
   data,
   onSelectFile,
 }) => {
-  const navigate = useNavigate();
 
   if (!isOpen || !data) return null;
 
@@ -181,20 +179,6 @@ export const MaintainabilityBreakdownModal: React.FC<MaintainabilityBreakdownMod
             <span className="text-[10px] font-mono text-slate-500">
               GROUNDED IN ACTIVE AST & REPOSITORY INTELLIGENCE
             </span>
-
-            <div className="flex items-center gap-3 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  navigate('/app/ai-chat');
-                }}
-                className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-void-950 border border-cyber-cyan/40 text-cyber-cyan hover:bg-cyber-cyan/10 font-mono text-xs font-bold flex items-center justify-center gap-2 transition-all"
-              >
-                <Sparkles className="w-4 h-4" />
-                <span>Ask DevMind AI</span>
-              </button>
-            </div>
           </div>
         </motion.div>
       </div>

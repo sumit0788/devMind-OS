@@ -10,7 +10,7 @@ export const ExplainabilityInspector: React.FC = () => {
     filesUsed: ['src/App.tsx', 'src/context/AuthContext.tsx', 'src/components/layout/Header.tsx'],
     dependenciesUsed: ['react-router-dom v6.23', 'framer-motion v11.2', 'lucide-react v0.378'],
     impactRating: 'Low Risk • High Performance SLA',
-    relatedComponents: ['DockSidebar', 'OnboardingModal', 'CommandKModal'],
+    relatedComponents: ['DockSidebar', 'OnboardingModal'],
   };
 
   return (

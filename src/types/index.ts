@@ -2,12 +2,11 @@ export interface User {
   id: string;
   name: string;
   email: string;
-  avatar?: string | null;
-  provider: 'google' | 'github' | 'jwt' | 'guest';
-  googleId?: string;
-  githubId?: string;
+  /** How the account was created. */
+  provider: 'google' | 'github' | 'credentials';
+  googleConnected: boolean;
+  githubConnected: boolean;
   role: string;
-  workspace?: string;
 }
 
 export interface Workspace {
@@ -120,13 +119,4 @@ export interface ServiceHealth {
   errorRate: string;
   status: 'healthy' | 'degraded' | 'critical';
   requestsPerSec: number;
-}
-
-export interface CommandItem {
-  id: string;
-  title: string;
-  description: string;
-  category: 'Navigation' | 'Actions' | 'Workspaces' | 'System';
-  shortcut?: string;
-  path?: string;
 }

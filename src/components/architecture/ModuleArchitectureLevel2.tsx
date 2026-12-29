@@ -7,7 +7,11 @@ import {
   Layers,
   ArrowRight,
   Flame,
+  FileCode2,
+  GitBranch,
+  Activity,
 } from 'lucide-react';
+
 import { Button } from '../ui/Button';
 import type { SystemArchModule } from './SystemArchitectureLevel1';
 import type { TwinNode } from '../twin/DigitalTwinGraph';
@@ -31,180 +35,365 @@ interface InternalFlowNode {
   rawNode?: TwinNode;
 }
 
-export const ModuleArchitectureLevel2: React.FC<ModuleArchitectureLevel2Props> = ({
+const riskRank = (risk?: string) => {
+  if (risk === 'CRITICAL') return 4;
+  if (risk === 'HIGH') return 3;
+  if (risk === 'MEDIUM') return 2;
+  return 1;
+};
+
+export const ModuleArchitectureLevel2: React.FC<
+  ModuleArchitectureLevel2Props
+> = ({
   module,
-  repo,
+  // repo,
   nodes,
   onBackToSystem,
   onSimulateChange,
 }) => {
-  // Construct internal execution flow from real AST files and nodes
   const internalFlow = useMemo<InternalFlowNode[]>(() => {
-    // Search matching nodes from Digital Twin AST graph
-    const filtered = nodes.filter((n) => {
-      const p = n.path.toLowerCase();
-      const m = module.name.toLowerCase();
-      if (m.includes('auth')) return p.includes('auth') || p.includes('passport') || p.includes('jwt');
-      if (m.includes('frontend')) return (n.category as string) === 'component' || p.includes('component') || p.includes('page');
-      if (m.includes('api')) return n.category === 'api' || p.includes('route') || p.includes('controller');
-      if (m.includes('data')) return n.category === 'db_table' || p.includes('prisma') || p.includes('model');
-      return n.category === 'service' || p.includes('service') || p.includes('twin');
+    const moduleName = module.name.toLowerCase();
+
+    const filtered = nodes.filter((node) => {
+      const path = node.path.toLowerCase();
+
+      if (moduleName.includes('auth')) {
+        return (
+          path.includes('auth') ||
+          path.includes('passport') ||
+          path.includes('jwt') ||
+          path.includes('middleware')
+        );
+      }
+
+      if (moduleName.includes('frontend')) {
+  return (
+    path.includes('/components/') ||
+    path.includes('/pages/') ||
+    path.includes('/views/')
+  );
+}
+
+      if (moduleName.includes('api')) {
+        return (
+          node.category === 'api' ||
+          path.includes('/routes/') ||
+          path.includes('/controllers/') ||
+          path.includes('/router')
+        );
+      }
+
+      if (moduleName.includes('data')) {
+        return (
+          node.category === 'db_table' ||
+          path.includes('/prisma/') ||
+          path.includes('/models/') ||
+          path.includes('/database/') ||
+          path.includes('/repositories/')
+        );
+      }
+
+      return (
+        node.category === 'service' ||
+        path.includes('/services/') ||
+        path.includes('/engine/') ||
+        path.includes('/twin/') ||
+        path.includes('/intelligence/')
+      );
     });
 
-    if (filtered.length > 0) {
-      return filtered.slice(0, 6).map((node, idx) => ({
-        stepName: `Step ${idx + 1}: ${node.category.toUpperCase()}`,
+    return [...filtered]
+      .sort((a, b) => {
+        const scoreA =
+          (a.dependentsCount || 0) * 4 +
+          (a.dependenciesCount || 0) * 2 +
+          (a.complexity || 0) * 2;
+
+        const scoreB =
+          (b.dependentsCount || 0) * 4 +
+          (b.dependenciesCount || 0) * 2 +
+          (b.complexity || 0) * 2;
+
+        return scoreB - scoreA;
+      })
+      .slice(0, 8)
+      .map((node, index) => ({
+        stepName: `STEP ${String(index + 1).padStart(2, '0')}`,
         fileName: node.label,
         filePath: node.path,
-        role: `${node.linesOfCode} LOC • ${node.functionsCount} Functions`,
+        role: `${node.linesOfCode || 0} LOC • ${
+          node.functionsCount || 0
+        } Functions • ${node.dependentsCount || 0} Dependents`,
         functions: node.functions,
-        riskLevel: node.riskLevel === 'HIGH' || node.riskLevel === 'CRITICAL' ? 'HIGH' : 'LOW',
+        riskLevel:
+          riskRank(node.riskLevel) >= 3 ? 'HIGH' : 'LOW',
         rawNode: node,
       }));
-    }
-
-    // Fallback: Default evidence-grounded steps if specific node array is empty
-    if (module.id === 'mod-auth') {
-      return [
-        { stepName: 'Step 1: Auth Route', fileName: 'auth.routes.ts', filePath: 'server/src/routes/auth.routes.ts', role: 'Registers POST /api/v1/auth/login route', riskLevel: 'LOW' },
-        { stepName: 'Step 2: Auth Middleware', fileName: 'auth.middleware.ts', filePath: 'server/src/middleware/auth.middleware.ts', role: 'Verifies bearer tokens & session cookies', riskLevel: 'LOW' },
-        { stepName: 'Step 3: Auth Controller', fileName: 'auth.controller.ts', filePath: 'server/src/controllers/auth.controller.ts', role: 'Parses credentials & dispatches verification', riskLevel: 'MEDIUM' },
-        { stepName: 'Step 4: Passport / OAuth Service', fileName: 'passportService.ts', filePath: 'server/src/services/passportService.ts', role: 'Executes GitHub / Google OAuth flow', riskLevel: 'HIGH' },
-        { stepName: 'Step 5: Database User Model', fileName: 'schema.prisma', filePath: 'prisma/schema.prisma', role: 'Executes Prisma User.findUnique() query', riskLevel: 'LOW' },
-      ];
-    }
-
-    return [
-      { stepName: 'Step 1: API Route', fileName: 'intelligence.routes.ts', filePath: 'server/src/routes/intelligence.routes.ts', role: 'Endpoint router', riskLevel: 'LOW' },
-      { stepName: 'Step 2: Controller', fileName: 'intelligence.controller.ts', filePath: 'server/src/controllers/intelligence.controller.ts', role: 'Request handler', riskLevel: 'MEDIUM' },
-      { stepName: 'Step 3: Service Engine', fileName: 'githubIngestionService.ts', filePath: 'server/src/services/githubIngestionService.ts', role: 'Core AST engine', riskLevel: 'HIGH' },
-      { stepName: 'Step 4: Persistence', fileName: 'active_repo.json', filePath: 'scratch/active_repo.json', role: 'Disk cache state', riskLevel: 'LOW' },
-    ];
   }, [module, nodes]);
 
+  const totalLoc = internalFlow.reduce((sum, item) => {
+    return (
+      sum +
+      (item.rawNode?.linesOfCode || 0)
+    );
+  }, 0);
+
+  const totalDependents = internalFlow.reduce((sum, item) => {
+    return (
+      sum +
+      (item.rawNode?.dependentsCount || 0)
+    );
+  }, 0);
+
   return (
-    <div className="space-y-6 font-sans select-none">
-      {/* Breadcrumb Navigation & Top Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 rounded-2xl bg-void-900/80 border border-white/10 shadow-2xl backdrop-blur-xl">
-        <div className="flex items-center gap-2 text-xs font-mono text-slate-300">
-          <button onClick={onBackToSystem} className="hover:text-cyber-cyan transition-colors flex items-center gap-1">
+    <div className="space-y-5 font-sans select-none">
+      {/* Navigation */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-void-900/80 border border-white/10 shadow-xl">
+        <div className="flex items-center gap-2 text-xs font-mono">
+          <button
+            type="button"
+            onClick={onBackToSystem}
+            className="text-slate-400 hover:text-cyber-cyan transition-colors flex items-center gap-1.5"
+          >
             <Layers className="w-3.5 h-3.5" />
-            <span>Architecture</span>
+            Architecture
           </button>
-          <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
-          <span className="text-cyber-cyan font-bold">{module.name}</span>
+
+          <ChevronRight className="w-3.5 h-3.5 text-slate-700" />
+
+          <span className="text-cyber-cyan font-bold truncate">
+            {module.name}
+          </span>
         </div>
 
         <Button
           variant="outline"
           size="sm"
           onClick={onBackToSystem}
-          className="font-mono text-xs border-white/15 hover:border-cyber-cyan/40 shrink-0"
-          leftIcon={<ArrowLeft className="w-4 h-4 text-cyber-cyan" />}
+          className="font-mono text-[10px] border-white/10 hover:border-cyber-cyan/30"
+          leftIcon={<ArrowLeft className="w-3.5 h-3.5 text-cyber-cyan" />}
         >
-          Back to System Architecture
+          Back to Architecture
         </Button>
       </div>
 
-      {/* Module Overview Header Card */}
-      <div className="p-6 rounded-2xl bg-void-950 border border-cyber-cyan/30 space-y-4 shadow-xl">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div className="space-y-1">
-            <h2 className="text-xl font-mono font-bold text-white flex items-center gap-3">
-              <span>{module.name}</span>
-              <span className="text-xs font-mono font-normal text-cyber-cyan px-2.5 py-0.5 rounded bg-cyber-cyan/10 border border-cyber-cyan/20 uppercase">
-                {module.type}
-              </span>
+      {/* Module Overview */}
+      <section className="rounded-2xl bg-void-900/80 border border-white/10 p-5 shadow-xl">
+        <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-[10px] font-mono text-cyber-cyan uppercase tracking-wider">
+              <Box className="w-3.5 h-3.5" />
+              MODULE ARCHITECTURE
+            </div>
+
+            <h2 className="text-xl font-mono font-bold text-white mt-2">
+              {module.name}
             </h2>
-            <p className="text-xs text-slate-300 font-sans max-w-3xl">{module.description}</p>
+
+            <p className="text-xs text-slate-400 mt-1 max-w-3xl leading-relaxed">
+              {module.description}
+            </p>
           </div>
+
+          <span className="shrink-0 px-2.5 py-1 rounded-lg bg-cyber-cyan/10 border border-cyber-cyan/20 text-cyber-cyan text-[9px] font-mono">
+            {module.type}
+          </span>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
-          <div className="p-3 rounded-xl bg-void-900 border border-white/5">
-            <span className="text-[10px] text-slate-400 uppercase block">Internal Files</span>
-            <span className="text-sm font-bold text-white">{module.filesCount} Files</span>
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 mt-5">
+          <div className="rounded-xl bg-void-950 border border-white/10 p-3">
+            <div className="text-[9px] uppercase text-slate-600 font-mono">
+              Files
+            </div>
+            <div className="text-sm font-bold text-white font-mono mt-1">
+              {module.filesCount}
+            </div>
           </div>
-          <div className="p-3 rounded-xl bg-void-900 border border-white/5">
-            <span className="text-[10px] text-slate-400 uppercase block">Dependencies</span>
-            <span className="text-sm font-bold text-purple-300">{module.dependenciesCount} Links</span>
+
+          <div className="rounded-xl bg-void-950 border border-white/10 p-3">
+            <div className="text-[9px] uppercase text-slate-600 font-mono">
+              Dependencies
+            </div>
+            <div className="text-sm font-bold text-white font-mono mt-1">
+              {module.dependenciesCount}
+            </div>
           </div>
-          <div className="p-3 rounded-xl bg-void-900 border border-white/5">
-            <span className="text-[10px] text-slate-400 uppercase block">Health Grade</span>
-            <span className="text-sm font-bold text-emerald-300">Grade {repo.healthGrade}</span>
+
+          <div className="rounded-xl bg-void-950 border border-white/10 p-3">
+            <div className="text-[9px] uppercase text-slate-600 font-mono">
+              Verified Nodes
+            </div>
+            <div className="text-sm font-bold text-cyber-cyan font-mono mt-1">
+              {internalFlow.length}
+            </div>
           </div>
-          <div className="p-3 rounded-xl bg-void-900 border border-white/5">
-            <span className="text-[10px] text-slate-400 uppercase block">Maintainability</span>
-            <span className="text-sm font-bold text-cyber-cyan">{repo.maintainabilityScore} / 100</span>
+
+          <div className="rounded-xl bg-void-950 border border-white/10 p-3">
+            <div className="text-[9px] uppercase text-slate-600 font-mono">
+              LOC Shown
+            </div>
+            <div className="text-sm font-bold text-white font-mono mt-1">
+              {totalLoc}
+            </div>
+          </div>
+
+          <div className="rounded-xl bg-void-950 border border-white/10 p-3">
+            <div className="text-[9px] uppercase text-slate-600 font-mono">
+              Dependents
+            </div>
+            <div className="text-sm font-bold text-white font-mono mt-1">
+              {totalDependents}
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Internal Component Flow (Step-by-Step Chain) */}
-      <div className="p-6 rounded-2xl bg-void-900/80 border border-white/10 space-y-6 shadow-2xl backdrop-blur-xl">
-        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-          <div className="flex items-center gap-2 text-xs font-mono font-bold text-white uppercase tracking-wider">
-            <Box className="w-4 h-4 text-cyber-cyan" />
-            <span>LEVEL 2 — INTERNAL COMPONENT EXECUTION FLOW</span>
+      {/* Internal Architecture */}
+      <section className="rounded-2xl bg-void-900/80 border border-white/10 p-5 shadow-xl">
+        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-mono font-bold text-white uppercase tracking-wider">
+              <GitBranch className="w-4 h-4 text-cyber-cyan" />
+              INTERNAL COMPONENT FLOW
+            </div>
+
+            <p className="text-[10px] text-slate-500 mt-1">
+              Highest-impact verified files discovered inside this
+              architectural boundary.
+            </p>
           </div>
-          <span className="text-[10px] font-mono text-slate-400">GROUNDED VERIFIED STEPS</span>
+
+          <span className="hidden sm:flex items-center gap-1.5 text-[9px] font-mono text-slate-500">
+            <Activity className="w-3 h-3 text-cyber-cyan" />
+            AST GROUNDED
+          </span>
         </div>
 
-        <div className="space-y-4">
-          {internalFlow.map((flowNode, idx) => (
-            <React.Fragment key={idx}>
-              <motion.div
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.05 }}
-                className="p-4 rounded-xl bg-void-950 border border-white/10 hover:border-cyber-cyan/40 transition-all space-y-2 font-mono text-xs group"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyber-cyan/10 text-cyber-cyan border border-cyber-cyan/30 uppercase">
-                      {flowNode.stepName}
-                    </span>
-                    <span className="text-sm font-bold text-white group-hover:text-cyber-cyan transition-colors">
-                      {flowNode.fileName}
-                    </span>
-                  </div>
+        {internalFlow.length === 0 ? (
+          <div className="mt-5 rounded-xl border border-dashed border-white/10 bg-void-950 p-8 text-center">
+            <FileCode2 className="w-7 h-7 text-slate-700 mx-auto mb-3" />
 
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-slate-400">{flowNode.role}</span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => flowNode.rawNode && onSimulateChange(flowNode.rawNode)}
-                      className="text-[10px] py-0.5 px-2 border-white/10 hover:border-cyber-cyan/40"
-                    >
-                      <Flame className="w-3 h-3 text-cyber-cyan" />
-                      <span>Simulate Impact</span>
-                    </Button>
-                  </div>
-                </div>
+            <div className="text-xs font-mono text-slate-400">
+              No verified internal components found
+            </div>
 
-                <div className="text-[11px] text-slate-400 font-sans">{flowNode.filePath}</div>
+            <p className="text-[10px] text-slate-600 max-w-md mx-auto mt-2 leading-relaxed">
+              The architecture scanner did not find repository nodes matching
+              this module. No synthetic files are being displayed.
+            </p>
+          </div>
+        ) : (
+          <div className="mt-5 space-y-3">
+            {internalFlow.map((flowNode, index) => (
+              <React.Fragment key={flowNode.filePath}>
+                <motion.div
+                  initial={{ opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.15,
+                    delay: Math.min(index * 0.02, 0.12),
+                  }}
+                  className="rounded-xl border border-white/10 bg-void-950 hover:border-cyber-cyan/30 transition-colors"
+                >
+                  <div className="p-4">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-cyber-cyan/10 border border-cyber-cyan/20 flex items-center justify-center shrink-0">
+                          <span className="text-[9px] font-mono font-bold text-cyber-cyan">
+                            {String(index + 1).padStart(2, '0')}
+                          </span>
+                        </div>
 
-                {flowNode.functions && flowNode.functions.length > 0 && (
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {flowNode.functions.slice(0, 4).map((fn, fIdx) => (
-                      <span key={fIdx} className="px-1.5 py-0.5 rounded bg-white/5 text-cyber-cyan text-[10px]">
-                        {fn}()
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[9px] font-mono font-bold text-cyber-cyan uppercase">
+                              {flowNode.stepName}
+                            </span>
+
+                            <span className="text-sm font-mono font-bold text-white truncate">
+                              {flowNode.fileName}
+                            </span>
+                          </div>
+
+                          <div className="text-[10px] text-slate-600 font-mono mt-1 truncate">
+                            {flowNode.filePath}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span
+                          className={`px-2 py-1 rounded-md border text-[8px] font-mono font-bold uppercase ${
+                            flowNode.riskLevel === 'HIGH'
+                              ? 'bg-rose-500/10 text-rose-300 border-rose-500/20'
+                              : 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20'
+                          }`}
+                        >
+                          {flowNode.riskLevel}
+                        </span>
+
+                        {flowNode.rawNode && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              onSimulateChange(flowNode.rawNode!)
+                            }
+                            className="text-[9px] py-1 px-2 border-white/10 hover:border-cyber-cyan/30"
+                          >
+                            <Flame className="w-3 h-3 text-cyber-cyan" />
+                            Simulate
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <span className="px-2 py-1 rounded-md bg-white/[0.025] border border-white/5 text-[9px] font-mono text-slate-400">
+                        {flowNode.role}
                       </span>
-                    ))}
+
+                      {flowNode.rawNode?.dependenciesCount !== undefined && (
+                        <span className="px-2 py-1 rounded-md bg-white/[0.025] border border-white/5 text-[9px] font-mono text-slate-400">
+                          {flowNode.rawNode.dependenciesCount} dependencies
+                        </span>
+                      )}
+
+                      {flowNode.rawNode?.complexity !== undefined && (
+                        <span className="px-2 py-1 rounded-md bg-white/[0.025] border border-white/5 text-[9px] font-mono text-slate-400">
+                          Complexity {flowNode.rawNode.complexity}
+                        </span>
+                      )}
+                    </div>
+
+                    {flowNode.functions &&
+                      flowNode.functions.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 mt-3">
+                          {flowNode.functions
+                            .slice(0, 5)
+                            .map((fn) => (
+                              <span
+                                key={fn}
+                                className="px-2 py-1 rounded-md bg-cyber-cyan/5 border border-cyber-cyan/10 text-cyber-cyan text-[9px] font-mono"
+                              >
+                                {fn}()
+                              </span>
+                            ))}
+                        </div>
+                      )}
+                  </div>
+                </motion.div>
+
+                {index < internalFlow.length - 1 && (
+                  <div className="flex justify-center">
+                    <ArrowRight className="w-4 h-4 rotate-90 text-cyber-cyan/30" />
                   </div>
                 )}
-              </motion.div>
-
-              {idx < internalFlow.length - 1 && (
-                <div className="flex justify-center text-cyber-cyan/40">
-                  <ArrowRight className="w-4 h-4 rotate-90" />
-                </div>
-              )}
-            </React.Fragment>
-          ))}
-        </div>
-      </div>
+              </React.Fragment>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 };

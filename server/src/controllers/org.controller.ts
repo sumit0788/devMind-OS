@@ -4,7 +4,7 @@ import { OrgService } from '../services/org.service.js';
 export class OrgController {
   static async createOrg(req: Request, res: Response, next: NextFunction) {
     try {
-      const userId = (req as any).user.userId;
+      const userId = req.user!.id;
       const org = await OrgService.createOrg(userId, req.body);
       res.status(201).json({
         success: true,
@@ -30,7 +30,7 @@ export class OrgController {
 
   static async listUserOrgs(req: Request, res: Response, next: NextFunction) {
     try {
-      const userId = (req as any).user.userId;
+      const userId = req.user!.id;
       const orgs = await OrgService.listUserOrgs(userId);
       res.status(200).json({
         success: true,

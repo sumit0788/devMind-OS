@@ -20,12 +20,3 @@ export const loginSchema = z.object({
     password: z.string().min(1, 'Password is required'),
   }),
 });
-
-/**
- * Zod Schema for Token Refresh Request Body
- */
-export const refreshTokenSchema = z.object({
-  body: z.object({
-    refreshToken: z.string().min(1, 'Refresh token is required'),
-  }),
-});

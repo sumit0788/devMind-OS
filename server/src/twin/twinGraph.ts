@@ -1,12 +1,11 @@
 import path from 'path';
-import { RepoScanner, FileMetadata } from '../intelligence/scanner/repoScanner.js';
-import { AstParser, FileAstResult } from '../intelligence/ast/astParser.js';
+import { RepositoryIndexBuilder } from './repositoryIndex.js';
 
 export interface TwinGraphNode {
   id: string;
   label: string;
   path: string;
-  category: 'file' | 'folder' | 'function' | 'class' | 'api' | 'service' | 'db_table' | 'dependency';
+  category: 'file' | 'folder' | 'function' | 'class' | 'api' | 'service' | 'db_table' | 'dependency' | 'test';
   size: number;
   linesOfCode: number;
   complexity: number;
@@ -19,6 +18,7 @@ export interface TwinGraphNode {
   classes: string[];
   dependencies: string[];
   dependents: string[];
+  line?: number;
 }
 
 export interface TwinGraphEdge {
@@ -26,6 +26,12 @@ export interface TwinGraphEdge {
   source: string;
   target: string;
   type: 'IMPORTS' | 'EXPORTS' | 'CALLS' | 'DEPENDS_ON' | 'ROUTES_TO' | 'USES' | 'EXTENDS' | 'IMPLEMENTS';
+  evidence?: {
+    file: string;
+    line: number;
+    snippet: string;
+    relationship: string;
+  };
 }
 
 export interface TwinGraphData {
@@ -38,162 +44,174 @@ export interface TwinGraphData {
 
 export class TwinGraphGenerator {
   static generateGraph(targetDir = process.cwd()): TwinGraphData {
-    const scan = RepoScanner.scanDirectory(targetDir);
-    const astResults: FileAstResult[] = scan.files.map((f) => AstParser.parseFile(f.absolutePath));
+    const index = RepositoryIndexBuilder.build(targetDir);
+    const nodes = new Map<string, TwinGraphNode>();
+    const edges: TwinGraphEdge[] = [];
+    const edgeIds = new Set<string>();
+    const dependencyNames = new Map<string, string>();
 
-    const nodesMap = new Map<string, TwinGraphNode>();
-    const edgesList: TwinGraphEdge[] = [];
-    const edgeSet = new Set<string>();
-
-    const dependentsMap = new Map<string, Set<string>>();
-    const dependenciesMap = new Map<string, Set<string>>();
-
-    // Step 1: Create File & Module Nodes
-    for (const file of scan.files) {
-      const fileId = file.relativePath;
-      const basename = path.basename(file.relativePath);
-      const ast = astResults.find((a) => a.filePath === file.absolutePath) || AstParser.parseFile(file.absolutePath);
-
-      let category: TwinGraphNode['category'] = 'file';
-      const p = file.relativePath.toLowerCase();
-      if (p.includes('controller')) category = 'api';
-      else if (p.includes('service')) category = 'service';
-      else if (p.includes('model') || p.includes('schema') || p.includes('prisma')) category = 'db_table';
-      else if (p.includes('folder') || p.endsWith('/')) category = 'folder';
-
-      nodesMap.set(fileId, {
-        id: fileId,
-        label: basename,
+    for (const file of index.files) {
+      const dependents = Array.from(index.importDependents.get(file.relativePath) || []);
+      nodes.set(file.relativePath, {
+        id: file.relativePath,
+        label: path.basename(file.relativePath),
         path: file.relativePath,
-        category,
+        category: file.category,
         size: Math.max(15, Math.min(60, Math.round(file.linesOfCode / 8))),
         linesOfCode: file.linesOfCode,
-        complexity: ast.complexityScore,
-        functionsCount: ast.functions.length,
-        classesCount: ast.classes.length,
-        dependenciesCount: ast.imports.length,
-        dependentsCount: 0,
-        riskLevel: file.linesOfCode > 400 || ast.complexityScore > 15 ? 'HIGH' : file.linesOfCode > 200 ? 'MEDIUM' : 'LOW',
-        functions: ast.functions,
-        classes: ast.classes,
-        dependencies: ast.imports.map((imp) => imp.substring(0, 40)),
-        dependents: [],
+        complexity: file.complexity,
+        functionsCount: file.symbols.filter((symbol) => ['function', 'component', 'hook'].includes(symbol.kind)).length,
+        classesCount: file.symbols.filter((symbol) => ['class', 'interface', 'type'].includes(symbol.kind)).length,
+        dependenciesCount: file.imports.length,
+        dependentsCount: dependents.length,
+        riskLevel: this.riskLevel(file.linesOfCode, file.complexity, dependents.length, file.category),
+        functions: file.symbols.filter((symbol) => ['function', 'component', 'hook'].includes(symbol.kind)).map((symbol) => symbol.name),
+        classes: file.symbols.filter((symbol) => ['class', 'interface', 'type'].includes(symbol.kind)).map((symbol) => symbol.name),
+        dependencies: file.imports.map((imp) => imp.resolvedFile || imp.packageName || imp.source),
+        dependents,
       });
 
-      dependentsMap.set(fileId, new Set<string>());
-      dependenciesMap.set(fileId, new Set<string>());
-    }
-
-    // Step 2: Extract AST Import & Calling Relationships
-    for (const file of scan.files) {
-      const sourceId = file.relativePath;
-      const ast = astResults.find((a) => a.filePath === file.absolutePath);
-      if (!ast) continue;
-
-      for (const rawImp of ast.imports) {
-        // Extract imported path/module
-        let targetId = '';
-        const match = rawImp.match(/from\ ['"]([^'"]+)['"]/);
-        const targetPath = match ? match[1] : '';
-
-        if (targetPath) {
-          // Resolve relative file
-          if (targetPath.startsWith('.')) {
-            const currentDir = path.dirname(sourceId);
-            const resolved = path.normalize(path.join(currentDir, targetPath)).replace(/\\/g, '/');
-            
-            // Match against scanned file relative paths
-            const matchedFile = scan.files.find((f) => f.relativePath === resolved || f.relativePath.startsWith(resolved));
-            if (matchedFile) {
-              targetId = matchedFile.relativePath;
-            }
-          } else {
-            // External package dependency
-            targetId = `pkg:${targetPath}`;
-            if (!nodesMap.has(targetId)) {
-              nodesMap.set(targetId, {
-                id: targetId,
-                label: targetPath,
-                path: targetPath,
-                category: 'dependency',
-                size: 15,
-                linesOfCode: 0,
-                complexity: 1,
-                functionsCount: 0,
-                classesCount: 0,
-                dependenciesCount: 0,
-                dependentsCount: 0,
-                riskLevel: 'LOW',
-                functions: [],
-                classes: [],
-                dependencies: [],
-                dependents: [],
-              });
-              dependentsMap.set(targetId, new Set<string>());
-              dependenciesMap.set(targetId, new Set<string>());
-            }
-          }
-        }
-
-        if (targetId && targetId !== sourceId) {
-          const edgeKey = `${sourceId}->${targetId}:IMPORTS`;
-          if (!edgeSet.has(edgeKey)) {
-            edgeSet.add(edgeKey);
-            edgesList.push({
-              id: edgeKey,
-              source: sourceId,
-              target: targetId,
-              type: 'IMPORTS',
-            });
-            dependentsMap.get(targetId)?.add(sourceId);
-            dependenciesMap.get(sourceId)?.add(targetId);
-          }
-        }
+      for (const symbol of file.symbols) {
+        const category = symbol.kind === 'class' ? 'class' : 'function';
+        nodes.set(symbol.id, {
+          id: symbol.id,
+          label: symbol.name,
+          path: symbol.filePath,
+          category,
+          size: 18,
+          linesOfCode: Math.max(1, symbol.endLine - symbol.line + 1),
+          complexity: file.complexity,
+          functionsCount: category === 'function' ? 1 : 0,
+          classesCount: category === 'class' ? 1 : 0,
+          dependenciesCount: 0,
+          dependentsCount: index.callEdges.filter((edge) => edge.targetSymbolId === symbol.id).length,
+          riskLevel: 'LOW',
+          functions: category === 'function' ? [symbol.name] : [],
+          classes: category === 'class' ? [symbol.name] : [],
+          dependencies: [],
+          dependents: index.callEdges.filter((edge) => edge.targetSymbolId === symbol.id).map((edge) => edge.sourceFile),
+          line: symbol.line,
+        });
+        this.pushEdge(edges, edgeIds, file.relativePath, symbol.id, 'EXPORTS', {
+          file: symbol.filePath,
+          line: symbol.line,
+          snippet: symbol.snippet,
+          relationship: `declares ${symbol.name}`,
+        });
       }
 
-      // Route to Controller Relationships
-      for (const route of ast.routes) {
-        for (const [otherId, node] of nodesMap.entries()) {
-          if (otherId !== sourceId && (route.toLowerCase().includes(node.label.replace(/\.[^/.]+$/, '').toLowerCase()))) {
-            const edgeKey = `${sourceId}->${otherId}:ROUTES_TO`;
-            if (!edgeSet.has(edgeKey)) {
-              edgeSet.add(edgeKey);
-              edgesList.push({
-                id: edgeKey,
-                source: sourceId,
-                target: otherId,
-                type: 'ROUTES_TO',
-              });
-            }
-          }
-        }
+      for (const route of file.routes) {
+        nodes.set(route.id, {
+          id: route.id,
+          label: `${route.method.toUpperCase()} ${route.routePath}`,
+          path: route.filePath,
+          category: 'api',
+          size: 18,
+          linesOfCode: 1,
+          complexity: 1,
+          functionsCount: 0,
+          classesCount: 0,
+          dependenciesCount: 0,
+          dependentsCount: 0,
+          riskLevel: 'MEDIUM',
+          functions: route.handler ? [route.handler] : [],
+          classes: [],
+          dependencies: [],
+          dependents: [],
+          line: route.line,
+        });
+        this.pushEdge(edges, edgeIds, file.relativePath, route.id, 'ROUTES_TO', {
+          file: route.filePath,
+          line: route.line,
+          snippet: route.snippet,
+          relationship: `declares route ${route.method.toUpperCase()} ${route.routePath}`,
+        });
       }
     }
 
-    // Step 3: Compute Dependents & Dependents Counts
-    for (const [nodeId, node] of nodesMap.entries()) {
-      const deps = dependentsMap.get(nodeId);
-      const dependentsList = deps ? Array.from(deps) : [];
-      node.dependentsCount = dependentsList.length;
-      node.dependents = dependentsList;
+    for (const [packageName] of index.externalDependencies.entries()) {
+      const id = `pkg:${packageName}`;
+      dependencyNames.set(packageName, id);
+      nodes.set(id, {
+        id,
+        label: packageName,
+        path: packageName,
+        category: 'dependency',
+        size: 15,
+        linesOfCode: 0,
+        complexity: 1,
+        functionsCount: 0,
+        classesCount: 0,
+        dependenciesCount: 0,
+        dependentsCount: index.externalDependencies.get(packageName)?.length || 0,
+        riskLevel: 'LOW',
+        functions: [],
+        classes: [],
+        dependencies: [],
+        dependents: index.externalDependencies.get(packageName)?.map((item) => item.file) || [],
+      });
+    }
 
-      // Update Risk Level dynamically based on centrality & dependents
-      if (node.dependentsCount >= 5 || (node.category === 'api' && node.dependentsCount >= 3)) {
-        node.riskLevel = 'CRITICAL';
-      } else if (node.dependentsCount >= 3) {
-        node.riskLevel = 'HIGH';
+    for (const edge of index.importEdges) {
+      this.pushEdge(edges, edgeIds, edge.source, edge.target, 'IMPORTS', edge.evidence);
+    }
+
+    for (const file of index.files) {
+      for (const imp of file.imports) {
+        if (!imp.packageName) continue;
+        const target = dependencyNames.get(imp.packageName);
+        if (target) {
+          this.pushEdge(edges, edgeIds, file.relativePath, target, 'IMPORTS', {
+            file: file.relativePath,
+            line: imp.line,
+            snippet: imp.snippet,
+            relationship: `imports package ${imp.packageName}`,
+          });
+        }
       }
     }
 
-    const repoName = path.basename(targetDir);
-    const nodes = Array.from(nodesMap.values());
+    for (const edge of index.callEdges) {
+      this.pushEdge(edges, edgeIds, edge.sourceFile, edge.targetSymbolId, 'CALLS', edge.evidence);
+    }
 
+    for (const edge of index.routeEdges) {
+      this.pushEdge(edges, edgeIds, edge.routeId, edge.handlerSymbolId, 'ROUTES_TO', edge.evidence);
+    }
+
+    const nodeList = Array.from(nodes.values());
     return {
-      repositoryName: repoName,
-      totalNodes: nodes.length,
-      totalEdges: edgesList.length,
-      nodes,
-      edges: edgesList,
+      repositoryName: index.repositoryName,
+      totalNodes: nodeList.length,
+      totalEdges: edges.length,
+      nodes: nodeList,
+      edges,
     };
+  }
+
+  private static pushEdge(
+    edges: TwinGraphEdge[],
+    edgeIds: Set<string>,
+    source: string,
+    target: string,
+    type: TwinGraphEdge['type'],
+    evidence?: TwinGraphEdge['evidence']
+  ) {
+    const id = `${source}->${target}:${type}`;
+    if (edgeIds.has(id) || source === target) return;
+    edgeIds.add(id);
+    edges.push({ id, source, target, type, evidence });
+  }
+
+  private static riskLevel(
+    linesOfCode: number,
+    complexity: number,
+    dependents: number,
+    category: TwinGraphNode['category']
+  ): TwinGraphNode['riskLevel'] {
+    if (dependents >= 5 || (category === 'api' && dependents >= 3)) return 'CRITICAL';
+    if (dependents >= 3 || complexity > 15 || linesOfCode > 400) return 'HIGH';
+    if (dependents >= 1 || complexity > 8 || linesOfCode > 200 || category === 'api') return 'MEDIUM';
+    return 'LOW';
   }
 }

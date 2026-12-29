@@ -96,3 +96,15 @@
 .text-cyber-emerald { color: #34D399 !important; }
 .text-cyber-rose { color: #F43F5E !important; }
 .text-cyber-amber { color: #F59E0B !important; }
+
+/* Metro map on the overview */
+.metro-line { transition: stroke 260ms ease, opacity 260ms ease; }
+.metro-reveal { animation: metro-reveal 1100ms cubic-bezier(0.3, 0, 0.2, 1) both; }
+@keyframes metro-reveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .metro-line { transition: none; }
+  .metro-reveal { animation: none; }
+}

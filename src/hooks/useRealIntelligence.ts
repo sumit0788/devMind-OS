@@ -1,6 +1,4 @@
-import { useCallback } from 'react';
 import { useRepositoryContext, type RepositoryAnalysisPayload } from '../context/RepositoryContext';
-import { API_BASE_URL } from '../config/apiConfig';
 
 export interface TechStackItem {
   name: string;
@@ -68,25 +66,6 @@ export const useRealIntelligence = () => {
     selectRepository: contextSelectRepository,
   } = useRepositoryContext();
 
-  const chatWithRepo = useCallback(async (question: string): Promise<string> => {
-    try {
-      const res = await fetch(`${API_BASE_URL}/intelligence/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data?.answer) {
-          return json.data.answer;
-        }
-      }
-      return 'Unable to answer question from repository context.';
-    } catch (err: any) {
-      return `AI Chat Error: ${err.message || 'Failed to query repository intelligence engine'}`;
-    }
-  }, []);
-
   const stageNumber = Math.max(1, Math.min(9, Math.ceil((scanProgress / 100) * 9)));
 
   return {
@@ -102,6 +81,5 @@ export const useRealIntelligence = () => {
     },
     fetchActiveRepo: refreshActiveRepo,
     selectRepository: contextSelectRepository,
-    chatWithRepo,
   };
 };

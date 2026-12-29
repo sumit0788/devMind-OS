@@ -46,7 +46,7 @@ export const Footer: React.FC = () => {
           <h4 className="text-xs font-mono font-bold uppercase text-white tracking-wider">Workspace</h4>
           <div className="flex flex-col space-y-2 text-xs">
             <Link to="/app/overview" className="hover:text-cyber-cyan transition-colors">Boot Dashboard</Link>
-            <Link to="/login" className="hover:text-cyber-cyan transition-colors">Sign In (OAuth / Guest)</Link>
+            <Link to="/login" className="hover:text-cyber-cyan transition-colors">Sign In</Link>
             <Link to="/app/code" className="hover:text-cyber-cyan transition-colors">Code Intelligence Suite</Link>
             <Link to="/app/ai" className="hover:text-cyber-cyan transition-colors">AI Knowledge Center</Link>
           </div>

@@ -153,7 +153,7 @@ export const mockCommits: Commit[] = [
     author: {
       name: 'Alex Rivera',
     },
-    message: 'refactor(ui): optimize Spotlight Command Palette search index rendering performance',
+    message: 'refactor(ui): optimize file search index rendering performance',
     branch: 'main',
     timestamp: '42 mins ago',
     stats: { additions: 84, deletions: 32 },

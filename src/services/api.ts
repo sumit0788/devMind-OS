@@ -18,6 +18,7 @@ export class DevMindApi {
     };
 
     const response = await fetch(`${API_BASE}${endpoint}`, {
+      credentials: 'include',
       ...options,
       headers,
     });

@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
+import { API_BASE_URL } from '../../config/apiConfig';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
   FileCode,
   Network,
   Activity,
-  Sparkles,
   Zap,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -43,7 +43,7 @@ export const FileInspectionModal: React.FC<FileInspectionModalProps> = ({
   useEffect(() => {
     if (filePath && isOpen) {
       setIsLoading(true);
-      fetch(`http://localhost:4000/api/v1/intelligence/file-inspection?filePath=${encodeURIComponent(filePath)}`)
+      fetch(`${API_BASE_URL}/intelligence/file-inspection?filePath=${encodeURIComponent(filePath)}`, { credentials: 'include' })
         .then((res) => res.json())
         .then((json) => {
           if (json.success && json.data) {
@@ -177,7 +177,7 @@ export const FileInspectionModal: React.FC<FileInspectionModalProps> = ({
           ) : null}
 
           {/* Action Buttons Footer */}
-          <div className="border-t border-white/10 pt-4 grid grid-cols-2 sm:grid-cols-3 gap-2 shrink-0 font-mono text-xs">
+          <div className="border-t border-white/10 pt-4 grid grid-cols-2 gap-2 shrink-0 font-mono text-xs">
             <button
               type="button"
               onClick={() => {
@@ -200,18 +200,6 @@ export const FileInspectionModal: React.FC<FileInspectionModalProps> = ({
             >
               <Activity className="w-3.5 h-3.5 text-purple-400" />
               <span>Trace Impact</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                navigate('/app/ai-chat');
-              }}
-              className="col-span-2 sm:col-span-1 px-3 py-2.5 rounded-xl bg-gradient-to-r from-cyber-cyan to-blue-600 text-void-950 font-bold text-[11px] shadow-glow-cyan transition-all flex items-center justify-center gap-1.5"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Explain with AI</span>
             </button>
           </div>
         </motion.div>

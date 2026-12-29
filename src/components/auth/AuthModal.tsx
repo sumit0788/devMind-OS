@@ -1,32 +1,31 @@
 import React from 'react';
 import { Card } from '../ui/Card';
 import { Badge } from '../ui/Badge';
-import { X, Terminal, ArrowRight, ShieldCheck } from 'lucide-react';
+import { X, Mail, Terminal, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { BACKEND_URL } from '../../config/apiConfig';
 
 export interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onGuestLogin?: () => void;
 }
 
-export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onGuestLogin }) => {
+export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
 
   if (!isOpen) return null;
 
   const handleGoogleLogin = () => {
-    window.location.href = 'http://localhost:4000/auth/google';
+    window.location.href = `${BACKEND_URL}/auth/google`;
   };
 
   const handleGithubLogin = () => {
-    window.location.href = 'http://localhost:4000/auth/github';
+    window.location.href = `${BACKEND_URL}/auth/github`;
   };
 
-  const handleGuest = () => {
-    if (onGuestLogin) onGuestLogin();
+  const goTo = (path: string) => {
     onClose();
-    navigate('/app/overview');
+    navigate(path);
   };
 
   return (
@@ -103,24 +102,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onGuestLo
             <span>Continue with GitHub</span>
           </button>
 
+          {/* Continue with email and password */}
+          <button
+            type="button"
+            onClick={() => goTo('/login')}
+            className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-void-950 hover:bg-void-850 border border-white/20 text-white font-semibold text-xs transition-all shadow-md hover:scale-[1.01] active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-cyber-cyan outline-none"
+          >
+            <Mail className="w-4 h-4 shrink-0" />
+            <span>Continue with Email</span>
+          </button>
+
           {/* Divider */}
           <div className="relative py-2">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-white/10" />
             </div>
             <div className="relative flex justify-center text-[10px] uppercase font-mono">
-              <span className="bg-void-900 px-2 text-slate-500">Or Demo Workspace</span>
+              <span className="bg-void-900 px-2 text-slate-500">Or look around first</span>
             </div>
           </div>
 
-          {/* Continue as Guest */}
+          {/* Without an account */}
           <button
             type="button"
-            onClick={handleGuest}
+            onClick={() => goTo('/app/overview')}
             className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-cyber-cyan/10 hover:bg-cyber-cyan/20 border border-cyber-cyan/30 text-cyber-cyan font-mono text-xs font-bold transition-all focus-visible:ring-2 focus-visible:ring-cyber-cyan outline-none"
           >
             <Terminal className="w-3.5 h-3.5" />
-            <span>Continue as Guest Architect</span>
+            <span>Continue Without an Account</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>

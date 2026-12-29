@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Card } from '../components/ui/Card';
 import { AmbientCanvas } from '../components/ui/AmbientCanvas';
 import { useAuth } from '../context/AuthContext';
 import {
+  AlertCircle,
   Cpu,
   Mail,
   ArrowRight,
@@ -16,17 +17,54 @@ import {
   Network,
   Lock as LockIcon,
 } from 'lucide-react';
-import type { User } from '../types';
 import { BACKEND_URL } from '../config/apiConfig';
 
-export const LoginPage: React.FC = () => {
-  const [isSignUpMode, setIsSignUpMode] = useState(false);
+/** Why a Google/GitHub sign-in came back without a session. The codes are set by the server. */
+const oauthErrorMessage = (code: string, provider: string): string => {
+  const label = provider === 'github' ? 'GitHub' : 'Google';
+  switch (code) {
+    case 'cancelled':
+      return `${label} sign-in was cancelled.`;
+    case 'not_configured':
+      return `${label} sign-in is not set up on this server yet. Use another way to sign in.`;
+    case 'bad_credentials':
+      return `${label} rejected this server's client ID or secret, so nobody can sign in with ${label} until they are corrected in server/.env. Use another way to sign in.`;
+    case 'no_verified_email':
+      return `Your ${label} account has no verified email address. Verify one with ${label}, then try again.`;
+    case 'account_conflict':
+      return `Your email is already linked to a different ${label} account. Sign in with that one.`;
+    case 'expired':
+      return `This ${label} sign-in expired or was opened twice. Try again.`;
+    case 'unavailable':
+      return 'The database is not reachable right now. Try again in a moment.';
+    default:
+      return `${label} sign-in failed, so you are not signed in. Try again or use another way to sign in.`;
+  }
+};
+
+export const LoginPage: React.FC<{ startWithSignUp?: boolean }> = ({ startWithSignUp = false }) => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [isSignUpMode, setIsSignUpMode] = useState(startWithSignUp);
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('sumitpandey7820@gmail.com');
-  const [password, setPassword] = useState('••••••••••••');
-  const [isLoading, setIsLoading] = useState(false);
-  const { login } = useAuth();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState(() => {
+    const code = searchParams.get('error');
+    return code ? oauthErrorMessage(code, searchParams.get('provider') ?? '') : '';
+  });
+  const { user, isLoading, signIn, signUp } = useAuth();
   const navigate = useNavigate();
+
+  // The message is kept in state, so a reload or a bookmark does not show an old failure again.
+  useEffect(() => {
+    if (searchParams.has('error')) setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const switchMode = (signUpMode: boolean) => {
+    setIsSignUpMode(signUpMode);
+    setError('');
+  };
 
   const handleGoogleLogin = () => {
     window.location.href = `${BACKEND_URL}/auth/google`;
@@ -36,27 +74,21 @@ export const LoginPage: React.FC = () => {
     window.location.href = `${BACKEND_URL}/auth/github`;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
-
-    const userName = name.trim() || email.split('@')[0] || 'Sumit Pandey';
-
-    const newUser: User = {
-      id: `usr_${Date.now()}`,
-      name: userName,
-      email: email || 'sumitpandey7820@gmail.com',
-      provider: 'jwt',
-      role: 'Senior Software Architect',
-      workspace: 'DevMind Core Platform',
-    };
-
-    setTimeout(() => {
-      login(newUser);
-      setIsLoading(false);
+    setError('');
+    setIsSubmitting(true);
+    try {
+      if (isSignUpMode) await signUp(name, email, password);
+      else await signIn(email, password);
       navigate('/app/overview');
-    }, 400);
+    } catch (cause) {
+      setError((cause as Error).message);
+      setIsSubmitting(false);
+    }
   };
+
+  if (!isLoading && user) return <Navigate to="/app/overview" replace />;
 
   return (
     <div className="min-h-screen bg-void-950 flex items-center justify-center p-4 sm:p-8 lg:p-12 relative font-sans select-none overflow-hidden">
@@ -93,7 +125,7 @@ export const LoginPage: React.FC = () => {
           </h1>
 
           <p className="text-sm text-slate-300 leading-relaxed max-w-xl">
-            DevMind OS analyzes AST tree structures, computes component blast radius, scans security vulnerabilities, and answers architecture questions with 100% repository grounding.
+            DevMind OS analyzes AST tree structures, computes component blast radius, scans security vulnerabilities, and shows what a change affects before you make it.
           </p>
 
           {/* Feature Highlights Grid */}
@@ -121,10 +153,10 @@ export const LoginPage: React.FC = () => {
             <div className="p-3.5 rounded-2xl bg-void-900/80 border border-white/15 space-y-1.5 backdrop-blur-xl">
               <div className="flex items-center gap-2 font-bold text-cyber-cyan">
                 <Sparkles className="w-4 h-4 text-cyber-cyan" />
-                <span>Gemini 3.6 Flash</span>
+                <span>Change Reports</span>
               </div>
               <p className="text-[11px] text-slate-400 font-sans leading-normal">
-                Grounded LLM reasoning over exact symbol definitions & call chains.
+                Lists the files a change reaches and the call chain that leads to each one.
               </p>
             </div>
 
@@ -137,12 +169,6 @@ export const LoginPage: React.FC = () => {
                 Simulates breaking changes before pulling or deploying code.
               </p>
             </div>
-          </div>
-
-          {/* System Status Pill */}
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-void-900 border border-white/15 text-xs font-mono text-slate-300">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            <span>PostgreSQL & Prisma Backend Online on Port 4000</span>
           </div>
         </motion.div>
 
@@ -157,6 +183,7 @@ export const LoginPage: React.FC = () => {
             interactive={false}
             className="p-6 sm:p-8 space-y-6 border-2 border-cyber-cyan/40 bg-void-900/95 shadow-neon-glow backdrop-blur-2xl rounded-3xl"
           >
+            <div className="space-y-5">
             {/* Top Mode Selector Header */}
             <div className="space-y-4">
               <div className="flex items-center justify-between">
@@ -166,7 +193,7 @@ export const LoginPage: React.FC = () => {
                   </h2>
                   <p className="text-xs text-slate-400 font-sans mt-0.5">
                     {isSignUpMode
-                      ? 'Register your developer session for DevMind OS'
+                      ? 'Create your DevMind OS account'
                       : 'Sign in to access your AI Developer Workspace'}
                   </p>
                 </div>
@@ -174,7 +201,7 @@ export const LoginPage: React.FC = () => {
                 <div className="flex items-center p-1 rounded-xl bg-void-950 border border-white/15 font-mono text-xs">
                   <button
                     type="button"
-                    onClick={() => setIsSignUpMode(false)}
+                    onClick={() => switchMode(false)}
                     className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
                       !isSignUpMode
                         ? 'bg-cyber-cyan text-void-950 shadow-neon-glow'
@@ -186,7 +213,7 @@ export const LoginPage: React.FC = () => {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setIsSignUpMode(true)}
+                    onClick={() => switchMode(true)}
                     className={`px-3 py-1.5 rounded-lg font-bold transition-all flex items-center gap-1.5 ${
                       isSignUpMode
                         ? 'bg-cyber-cyan text-void-950 shadow-neon-glow'
@@ -199,6 +226,16 @@ export const LoginPage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/40 text-xs text-rose-200 leading-relaxed select-text"
+              >
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-px" />
+                <span>{error}</span>
+              </div>
+            )}
 
             {/* OAuth Buttons */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -242,24 +279,29 @@ export const LoginPage: React.FC = () => {
 
             {/* Divider */}
             <div className="relative flex items-center justify-center">
-              <div className="border-t border-white/15 w-full" />
-              <span className="bg-void-900 px-3 text-[10px] font-mono text-slate-400 uppercase shrink-0 font-semibold">
-                OR LOGIN WITH CREDENTIALS
+              <div className="border-t border-white/15 flex-1" />
+              <span className="px-3 text-[10px] font-mono text-slate-400 uppercase shrink-0 font-semibold">
+                {isSignUpMode ? 'OR USE YOUR EMAIL' : 'OR SIGN IN WITH EMAIL'}
               </span>
+              <div className="border-t border-white/15 flex-1" />
             </div>
 
             {/* Form Inputs */}
             <form onSubmit={handleSubmit} className="space-y-4">
               {isSignUpMode && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-200 mb-1.5">
-                    Developer Name
+                  <label htmlFor="auth-name" className="block text-xs font-semibold text-slate-200 mb-1.5">
+                    Name
                   </label>
                   <div className="relative">
                     <Sparkles className="w-4 h-4 text-cyber-cyan absolute left-3.5 top-3.5" />
                     <input
+                      id="auth-name"
                       type="text"
-                      placeholder="Sumit Pandey"
+                      autoComplete="name"
+                      minLength={2}
+                      maxLength={100}
+                      placeholder="Your name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       required
@@ -270,14 +312,16 @@ export const LoginPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-semibold text-slate-200 mb-1.5">
-                  Engineering Email Address
+                <label htmlFor="auth-email" className="block text-xs font-semibold text-slate-200 mb-1.5">
+                  Email Address
                 </label>
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                   <input
+                    id="auth-email"
                     type="email"
-                    placeholder="sumitpandey7820@gmail.com"
+                    autoComplete="email"
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -287,14 +331,25 @@ export const LoginPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-200 mb-1.5">
-                  Master Password
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-200">
+                    Password
+                  </label>
+                  {!isSignUpMode && (
+                    <Link to="/forgot-password" className="text-[11px] text-slate-400 hover:text-cyber-cyan">
+                      Forgot password?
+                    </Link>
+                  )}
+                </div>
                 <div className="relative">
                   <LockIcon className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                   <input
+                    id="auth-password"
                     type="password"
-                    placeholder="••••••••••••"
+                    autoComplete={isSignUpMode ? 'new-password' : 'current-password'}
+                    minLength={isSignUpMode ? 8 : undefined}
+                    maxLength={128}
+                    placeholder={isSignUpMode ? 'At least 8 characters' : 'Your password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
@@ -305,10 +360,14 @@ export const LoginPage: React.FC = () => {
 
               <button
                 type="submit"
-                disabled={isLoading}
-                className="w-full py-3.5 rounded-xl bg-cyber-cyan text-void-950 font-mono font-extrabold text-xs hover:bg-cyan-300 transition-all shadow-neon-glow flex items-center justify-center gap-2 uppercase tracking-wider shrink-0"
+                disabled={isSubmitting}
+                className="w-full py-3.5 rounded-xl bg-cyber-cyan text-void-950 font-mono font-extrabold text-xs hover:bg-cyan-300 transition-all shadow-neon-glow flex items-center justify-center gap-2 uppercase tracking-wider shrink-0 disabled:opacity-60 disabled:cursor-wait"
               >
-                <span>{isSignUpMode ? 'Create DevMind OS Session' : 'Sign In to DevMind OS'}</span>
+                <span>
+                  {isSignUpMode
+                    ? isSubmitting ? 'Creating account…' : 'Create Account'
+                    : isSubmitting ? 'Signing in…' : 'Sign In to DevMind OS'}
+                </span>
                 <ArrowRight className="w-4 h-4 stroke-[2.5]" />
               </button>
             </form>
@@ -320,7 +379,7 @@ export const LoginPage: React.FC = () => {
                   Already registered?{' '}
                   <button
                     type="button"
-                    onClick={() => setIsSignUpMode(false)}
+                    onClick={() => switchMode(false)}
                     className="text-cyber-cyan font-bold hover:underline"
                   >
                     Sign In here
@@ -331,7 +390,7 @@ export const LoginPage: React.FC = () => {
                   First time on DevMind OS?{' '}
                   <button
                     type="button"
-                    onClick={() => setIsSignUpMode(true)}
+                    onClick={() => switchMode(true)}
                     className="text-cyber-cyan font-bold hover:underline"
                   >
                     Create Account
@@ -343,7 +402,8 @@ export const LoginPage: React.FC = () => {
             {/* Security Footer */}
             <div className="text-center text-[11px] text-slate-400 flex items-center justify-center gap-1.5 font-mono">
               <ShieldCheck className="w-3.5 h-3.5 text-cyber-cyan" />
-              <span>HTTP-Only Cookie Session & OAuth 2.0 Active</span>
+              <span>JWT session in an HTTP-only cookie</span>
+            </div>
             </div>
           </Card>
         </motion.div>

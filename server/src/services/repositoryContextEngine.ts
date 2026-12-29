@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs';
-import { RepositoryAnalysisPayload } from './githubIngestionService.js';
+import { RepositoryAnalysisPayload } from './repositoryAnalysis.js';
 import { IntentClassification, DepthLevel } from './intentDetector.js';
 import { TwinGraphGenerator, TwinGraphNode } from '../twin/twinGraph.js';
 import { ImpactAnalyzer, ImpactAnalysisResult } from '../twin/impactAnalyzer.js';
@@ -10,6 +10,8 @@ import { CodeSnippetExtractor, CodeSnippet } from './codeSnippetExtractor.js';
 export interface GroundedEvidenceItem {
   type: 'FILE' | 'CONTROLLER' | 'SERVICE' | 'MODEL' | 'SECURITY_FINDING' | 'DEPENDENCY_EDGE' | 'IMPACT_NODE' | 'SNIPPET';
   file: string;
+  lineStart?: number;
+  lineEnd?: number;
   symbol?: string;
   reason: string;
   metrics?: {
@@ -33,6 +35,13 @@ export interface FileIntelligence {
   vulnerabilityCount: number;
 }
 
+export interface TypedDependencyEdge {
+  from: string;
+  to: string;
+  type: 'imports' | 'calls' | 'route-to-controller' | 'controller-to-service' | 'service-to-db' | 'component-to-hook' | 'data-access';
+  reason?: string;
+}
+
 export interface StructuredContext {
   repoName: string;
   fullName: string;
@@ -53,11 +62,31 @@ export interface StructuredContext {
   authChainTrace: string[];
   extractedSnippets: CodeSnippet[];
   evidenceItems: GroundedEvidenceItem[];
+  typedDependencies: TypedDependencyEdge[];
+  targetFileIntelligence?: FileIntelligence;
   intentContextPrompt: string;
   impactAnalysis?: ImpactAnalysisResult;
 }
 
 export class RepositoryContextEngine {
+  /**
+   * Deduplicates evidence items using unique composite key (file + symbol + reason)
+   */
+  static deduplicateEvidence(evidenceList: GroundedEvidenceItem[]): GroundedEvidenceItem[] {
+    const seen = new Set<string>();
+    const result: GroundedEvidenceItem[] = [];
+
+    for (const item of evidenceList) {
+      const key = `${item.file.toLowerCase()}::${(item.symbol || '').toLowerCase()}::${item.reason.toLowerCase()}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        result.push(item);
+      }
+    }
+
+    return result;
+  }
+
   static buildContext(
     classification: IntentClassification,
     repo: RepositoryAnalysisPayload | null,
@@ -85,7 +114,7 @@ export class RepositoryContextEngine {
       const dependents = twinGraphData.edges.filter((e) => e.target === node.id).map((e) => e.source);
       const imports = twinGraphData.edges.filter((e) => e.source === node.id).map((e) => e.target);
       const vulnerabilityCount = repo?.vulnerabilities.filter((v) => v.file.toLowerCase().includes(node.path.toLowerCase())).length || 0;
-      
+
       const centralityScore = Math.round(
         (dependents.length * 4) + (node.complexity * 2) + (node.linesOfCode * 0.05) + (vulnerabilityCount * 10)
       );
@@ -107,18 +136,73 @@ export class RepositoryContextEngine {
 
     const topRiskyFiles = [...fileIntelligenceMap].sort((a, b) => b.centralityScore - a.centralityScore).slice(0, 5);
 
-    // 2. Trace Authentication Chain
+    // 2. Build Typed Dependency Relationships from AST Edges
+    const typedDependencies: TypedDependencyEdge[] = twinGraphData.edges.map((edge) => {
+      const srcNode = twinGraphData.nodes.find((n) => n.id === edge.source);
+      const tgtNode = twinGraphData.nodes.find((n) => n.id === edge.target);
+
+      const fromPath = srcNode?.path || edge.source;
+      const toPath = tgtNode?.path || edge.target;
+
+      let edgeType: TypedDependencyEdge['type'] = 'imports';
+      if (fromPath.includes('route') && toPath.includes('controller')) edgeType = 'route-to-controller';
+      else if (fromPath.includes('controller') && toPath.includes('service')) edgeType = 'controller-to-service';
+      else if (fromPath.includes('service') && (toPath.includes('model') || toPath.includes('db') || toPath.includes('prisma'))) edgeType = 'service-to-db';
+      else if (fromPath.includes('component') && toPath.includes('use')) edgeType = 'component-to-hook';
+      else if (edge.type === 'CALLS') edgeType = 'calls';
+
+      return {
+        from: fromPath,
+        to: toPath,
+        type: edgeType,
+        reason: `${srcNode?.label || edge.source} ${edgeType.replace(/-/g, ' ')} ${tgtNode?.label || edge.target}`,
+      };
+    });
+
+    // 3. Trace Authentication Chain
     const authFiles = fileIntelligenceMap.filter(
       (f) => f.path.toLowerCase().includes('auth') || f.path.toLowerCase().includes('passport') || f.path.toLowerCase().includes('jwt') || f.path.toLowerCase().includes('session')
     );
     const authChainTrace = authFiles.map((f) => `${f.name} (${f.category.toUpperCase()}, ${f.loc} LOC, ${f.dependentsCount} dependents)`);
 
-    const evidenceItems: GroundedEvidenceItem[] = [];
+    const rawEvidenceItems: GroundedEvidenceItem[] = [];
     const extractedSnippets: CodeSnippet[] = [];
     let impactAnalysis: ImpactAnalysisResult | undefined;
     let intentContextPrompt = '';
+    let targetFileIntelligence: FileIntelligence | undefined;
 
-    // 3. CODE SNIPPET EXTRACTION FOR DEEP & EXPERT MODES
+    // 4. FILE-SPECIFIC TARGET RESOLUTION
+    if (classification.extractedTarget) {
+      const targetQuery = classification.extractedTarget.toLowerCase();
+      targetFileIntelligence = fileIntelligenceMap.find(
+        (f) => f.path.toLowerCase().includes(targetQuery) || f.name.toLowerCase().includes(targetQuery)
+      );
+
+      if (targetFileIntelligence) {
+        rawEvidenceItems.push({
+          type: 'FILE',
+          file: targetFileIntelligence.path,
+          symbol: targetFileIntelligence.name,
+          reason: `Targeted File (${targetFileIntelligence.category.toUpperCase()})`,
+          metrics: { loc: targetFileIntelligence.loc, complexity: targetFileIntelligence.complexity, dependentsCount: targetFileIntelligence.dependentsCount },
+        });
+
+        // Extract targeted source code snippet
+        const snip = CodeSnippetExtractor.extractSnippet(targetFileIntelligence.path, targetDir, 50);
+        if (snip) {
+          extractedSnippets.push(snip);
+          rawEvidenceItems.push({
+            type: 'SNIPPET',
+            file: snip.filePath,
+            lineStart: 1,
+            lineEnd: snip.lineCount,
+            reason: `Targeted Source Snippet (${snip.lineCount} Lines)`,
+          });
+        }
+      }
+    }
+
+    // 5. CODE SNIPPET EXTRACTION FOR DEEP & EXPERT MODES
     if (depthLevel === 'DEEP' || depthLevel === 'EXPERT') {
       let targetSnippets: string[] = [];
 
@@ -127,9 +211,8 @@ export class RepositoryContextEngine {
         if (targetSnippets.length === 0) {
           targetSnippets = ['server/src/controllers/auth.controller.ts', 'server/src/config/passport.ts', 'server/src/middleware/auth.middleware.ts'];
         }
-      } else if (classification.intent === 'CHANGE_IMPACT') {
-        const targetQuery = classification.extractedTarget || 'auth.middleware.ts';
-        const targetNode = twinGraphData.nodes.find((n) => n.id.toLowerCase().includes(targetQuery.toLowerCase()));
+      } else if (classification.intent === 'CHANGE_IMPACT' && classification.extractedTarget) {
+        const targetNode = twinGraphData.nodes.find((n) => n.id.toLowerCase().includes(classification.extractedTarget!.toLowerCase()));
         if (targetNode) targetSnippets.push(targetNode.path);
       } else if (classification.intent === 'REPOSITORY_IMPROVEMENT' || classification.intent === 'MOST_RISKY_FILE' || depthLevel === 'EXPERT') {
         targetSnippets = topRiskyFiles.slice(0, 3).map((f) => f.path);
@@ -137,19 +220,20 @@ export class RepositoryContextEngine {
 
       targetSnippets.forEach((fileP) => {
         const snip = CodeSnippetExtractor.extractSnippet(fileP, targetDir, depthLevel === 'EXPERT' ? 50 : 35);
-        if (snip) {
+        if (snip && !extractedSnippets.some((s) => s.filePath === snip.filePath)) {
           extractedSnippets.push(snip);
-          evidenceItems.push({
+          rawEvidenceItems.push({
             type: 'SNIPPET',
             file: snip.filePath,
-            reason: `Source Snippet (${snip.lineCount} lines extracted)`,
+            lineStart: 1,
+            lineEnd: snip.lineCount,
+            reason: `Extracted Snippet (${snip.lineCount} Lines)`,
           });
         }
       });
     }
 
-    // 4. INTENT & DEPTH CONTEXT COMPILATION
-
+    // 6. INTENT & DEPTH CONTEXT COMPILATION
     if (classification.intent === 'CHANGE_IMPACT') {
       const targetQuery = classification.extractedTarget || 'auth.middleware.ts';
       const targetNode = twinGraphData.nodes.find(
@@ -160,15 +244,15 @@ export class RepositoryContextEngine {
         impactAnalysis = ImpactAnalyzer.analyzeTarget(targetNode.id, targetDir);
         const riskScore = RiskEngine.evaluateImpact(impactAnalysis);
 
-        evidenceItems.push({
+        rawEvidenceItems.push({
           type: 'FILE',
           file: impactAnalysis.target.path,
-          reason: `Primary Target (${impactAnalysis.target.category.toUpperCase()})`,
+          reason: `Primary Impact Target (${impactAnalysis.target.category.toUpperCase()})`,
           metrics: { loc: impactAnalysis.target.linesOfCode, complexity: impactAnalysis.target.complexity },
         });
 
         impactAnalysis.blastRadius.directImpactFiles.forEach((f) => {
-          evidenceItems.push({
+          rawEvidenceItems.push({
             type: 'IMPACT_NODE',
             file: f,
             reason: 'Direct Upstream Dependent (Will be affected if target changes)',
@@ -184,7 +268,7 @@ Affected REST APIs (${impactAnalysis.blastRadius.affectedApisCount}): ${impactAn
       }
     } else if (classification.intent === 'REPOSITORY_IMPROVEMENT') {
       topRiskyFiles.slice(0, 3).forEach((f) => {
-        evidenceItems.push({
+        rawEvidenceItems.push({
           type: 'FILE',
           file: f.path,
           reason: `Centrality Risk Score ${f.centralityScore} (${f.dependentsCount} dependents, ${f.loc} LOC, Complexity ${f.complexity})`,
@@ -199,11 +283,10 @@ Total Codebase Scale: ${totalFiles} scanned files, ${totalLoc.toLocaleString()} 
 Top Architectural Bottlenecks Discovered:
 ${topRiskyFiles.slice(0, 3).map((f, i) => `${i + 1}. \`${f.path}\` (${f.category.toUpperCase()}): LOC ${f.loc}, Complexity ${f.complexity}, ${f.dependentsCount} dependents. Imported by: ${f.dependents.join(', ')}`).join('\n')}
 
-Security Findings Count: ${repo?.vulnerabilities.length || 0}
-Findings: ${repo?.vulnerabilities.map((v) => `[${v.severity}] ${v.file}: ${v.description}`).join('; ') || 'Zero secret leaks detected.'}`;
+Security Findings Count: ${repo?.vulnerabilities.length || 0}`;
     } else if (classification.intent === 'AUTHENTICATION_TRACE') {
       authFiles.forEach((f) => {
-        evidenceItems.push({
+        rawEvidenceItems.push({
           type: 'CONTROLLER',
           file: f.path,
           symbol: f.name,
@@ -219,29 +302,16 @@ ${authFiles.map((f) => `- \`${f.path}\` (${f.loc} LOC, Imports: ${f.imports.join
 
 Multi-Tier Request Lifecycle:
 Client Component -> API Route -> Middleware (${authFiles.find((f) => f.path.includes('middleware'))?.name || 'auth.middleware.ts'}) -> Controller -> Service -> Model -> Database`;
-    } else if (depthLevel === 'EXPERT') {
-      fileIntelligenceMap.slice(0, 6).forEach((f) => {
-        evidenceItems.push({
-          type: 'FILE',
-          file: f.path,
-          reason: `Core ${f.category.toUpperCase()} Module (${f.loc} LOC, Complexity ${f.complexity})`,
-          metrics: { loc: f.loc, complexity: f.complexity },
-        });
-      });
-
-      intentContextPrompt = `EXPERT COMPLETE TECHNICAL WALKTHROUGH CONTEXT:
-Scale: ${totalFiles} scanned files, ${totalLoc.toLocaleString()} Lines of Code
-Health Rating: Score ${maintainabilityScore}/100 (Grade ${healthGrade})
-Stack: ${stackSummary}
-Architecture: ${architectureType}
-Authentication: ${authenticationMethod}
-Database: ${databaseType}
-
-Core Scanned Modules:
-${fileIntelligenceMap.slice(0, 8).map((f) => `- \`${f.path}\` (${f.category.toUpperCase()}): LOC ${f.loc}, Complexity ${f.complexity}, Dependents: ${f.dependentsCount}`).join('\n')}`;
+    } else if (targetFileIntelligence) {
+      intentContextPrompt = `TARGET FILE SPECIFIC CONTEXT FOR: "${targetFileIntelligence.name}"
+Path: ${targetFileIntelligence.path}
+Category: ${targetFileIntelligence.category.toUpperCase()}
+Scale: ${targetFileIntelligence.loc} LOC, Complexity Score: ${targetFileIntelligence.complexity}
+Imports (${targetFileIntelligence.importsCount}): ${targetFileIntelligence.imports.join(', ') || 'None'}
+Dependents (${targetFileIntelligence.dependentsCount}): ${targetFileIntelligence.dependents.join(', ') || 'None'}`;
     } else {
       fileIntelligenceMap.slice(0, 5).forEach((f) => {
-        evidenceItems.push({
+        rawEvidenceItems.push({
           type: 'FILE',
           file: f.path,
           reason: `Core ${f.category.toUpperCase()} Module`,
@@ -254,6 +324,9 @@ Codebase: ${fullName} (${totalFiles} files | ${totalLoc.toLocaleString()} LOC)
 Stack: ${stackSummary}
 Architecture: ${architectureType}`;
     }
+
+    // 7. Deduplicate Evidence List
+    const evidenceItems = this.deduplicateEvidence(rawEvidenceItems);
 
     return {
       repoName,
@@ -275,6 +348,8 @@ Architecture: ${architectureType}`;
       authChainTrace,
       extractedSnippets,
       evidenceItems,
+      typedDependencies,
+      targetFileIntelligence,
       intentContextPrompt,
       impactAnalysis,
     };

@@ -4,14 +4,10 @@ import { ThemeProvider } from './context/ThemeContext';
 import { RepositoryProvider } from './context/RepositoryContext';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
-import { SignupPage } from './pages/SignupPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { DashboardOverviewPage } from './pages/DashboardOverviewPage';
-import { HistoryPage } from './pages/HistoryPage';
 import { ArchitecturePage } from './pages/ArchitecturePage';
 import { ChangeSimulatorPage } from './pages/ChangeSimulatorPage';
-import { AiChatPage } from './pages/AiChatPage';
-import { SettingsPage } from './pages/SettingsPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AppLayout } from './components/layout/AppLayout';
 
@@ -26,8 +22,8 @@ export function App() {
               <Route path="/" element={<LandingPage />} />
 
               {/* Authentication Pages */}
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/login" element={<LoginPage key="login" />} />
+              <Route path="/signup" element={<LoginPage key="signup" startWithSignUp />} />
               <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
               {/* DevMind OS Desktop Workspace Routes */}
@@ -35,10 +31,7 @@ export function App() {
                 <Route index element={<Navigate to="/app/overview" replace />} />
                 <Route path="overview" element={<DashboardOverviewPage />} />
                 <Route path="simulator" element={<ChangeSimulatorPage />} />
-                <Route path="history" element={<HistoryPage />} />
                 <Route path="architecture" element={<ArchitecturePage />} />
-                <Route path="ai-chat" element={<AiChatPage />} />
-                <Route path="settings" element={<SettingsPage />} />
                 <Route path="*" element={<Navigate to="/app/overview" replace />} />
               </Route>
 

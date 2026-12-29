@@ -1,8 +1,6 @@
 /**
  * Formats a clean display name from an email address or username if no explicit display name is provided by OAuth.
- * e.g., 'sumit.pandey@gmail.com' -> 'Sumit Pandey'
- * e.g., 'harshit.kumar.pandey@gmail.com' -> 'Harshit Kumar Pandey'
- * e.g., 'sumit0788@gmail.com' -> 'Sumit'
+ * e.g., 'first.last@example.com' -> 'First Last', 'first42@example.com' -> 'First'
  */
 export const formatNameFromEmail = (email: string): string => {
   if (!email) return 'Developer';

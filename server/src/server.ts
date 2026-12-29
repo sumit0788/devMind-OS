@@ -16,10 +16,12 @@ import { apiLimiter } from './middleware/rateLimit.middleware.js';
 import { ReasoningEngine } from './intelligence/reasoning/reasoningEngine.js';
 import { AgentRouter } from './agents/agentRouter.js';
 import { LiveMonitor } from './enterprise/monitoring/liveMonitor.js';
-import { ImpactAnalyzer } from './twin/impactAnalyzer.js';
+import { ImpactAnalyzer, TargetResolutionError } from './twin/impactAnalyzer.js';
 import { RiskEngine } from './twin/riskEngine.js';
-import { ChangeSimulator } from './twin/changeSimulator.js';
 import { AIProviderService } from './services/aiProviderService.js';
+import { openProjectOf, projectDirectory } from './services/activeProject.js';
+import { AuthService } from './services/auth.service.js';
+import { readAccessToken } from './utils/authCookies.js';
 import apiRoutes from './routes/index.js';
 import authRoutes from './routes/auth.routes.js';
 
@@ -31,6 +33,8 @@ const io = new SocketIOServer(httpServer, {
     credentials: true,
   },
 });
+app.set('io', io);
+io.engine.use(cookieParser());
 
 // Security & Cookie Middlewares
 app.use(
@@ -43,16 +47,10 @@ app.use(
   cors({
     origin: (origin, callback) => {
       if (!origin) return callback(null, true);
-      const allowed = env.CORS_ORIGIN.split(',').map((o) => o.trim());
-      if (
-        allowed.includes(origin) ||
-        allowed.includes('*') ||
-        origin.startsWith('http://localhost:') ||
-        origin.startsWith('http://127.0.0.1:')
-      ) {
-        return callback(null, true);
-      }
-      return callback(null, true);
+      // Requests carry the sign-in cookie, so only our own website may read the answers.
+      const allowed = [env.FRONTEND_URL, ...env.CORS_ORIGIN.split(',')].map((o) => o.trim().replace(/\/+$/, ''));
+      const isLocal = /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin);
+      callback(null, allowed.includes(origin) || (isLocal && env.NODE_ENV !== 'production'));
     },
     credentials: true,
   })
@@ -109,17 +107,39 @@ io.on('connection', (socket) => {
     }
   });
 
-  socket.on('execute_twin_simulation', async (data: { action: any; target: string }) => {
+  socket.on('execute_twin_simulation', async (data: { action: any; target: string; description?: string }) => {
     try {
       socket.emit('twin_simulation_start', { stage: 'Building digital twin AST dependency model...', progress: 20 });
-      await new Promise((r) => setTimeout(r, 250));
-      socket.emit('twin_simulation_progress', { stage: 'Simulating mutation & cascading breaking changes...', progress: 65 });
-      await new Promise((r) => setTimeout(r, 350));
-      const simResult = ChangeSimulator.simulateChange({ action: data.action, target: data.target });
-      const impact = ImpactAnalyzer.analyzeTarget(data.target, process.cwd());
+      socket.emit('twin_simulation_progress', { stage: 'Resolving requested change against repository evidence...', progress: 45 });
+      const user = await AuthService.userFromAccessToken(readAccessToken(socket.request as express.Request));
+      const targetDir = projectDirectory(await openProjectOf(user?.id));
+      const impact = ImpactAnalyzer.analyzeChangeRequest({
+        targetId: data.target,
+        changeType: data.action,
+        changeDescription: data.description || data.target,
+      }, targetDir);
+      socket.emit('twin_simulation_progress', { stage: 'Calculating live blast radius and risk...', progress: 75 });
       const risk = RiskEngine.evaluateImpact(impact);
-      socket.emit('twin_simulation_complete', { simulation: simResult, impact, risk });
+      socket.emit('twin_simulation_complete', {
+        simulation: {
+          simulationId: `sim_${Date.now()}`,
+          action: data.action,
+          target: impact.target.path,
+          simulatedAt: new Date().toISOString(),
+          status: 'COMPLETED',
+        },
+        impact,
+        risk,
+      });
     } catch (e: any) {
+      if (e instanceof TargetResolutionError) {
+        socket.emit('twin_error', {
+          code: e.failure.code,
+          message: e.failure.reason,
+          data: e.failure,
+        });
+        return;
+      }
       socket.emit('twin_error', { message: e?.message || 'Digital twin simulation error' });
     }
   });

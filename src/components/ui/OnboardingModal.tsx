@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal } from './Modal';
 import { Button } from './Button';
 import { useOSTheme } from '../../context/ThemeContext';
-import { Cpu, Terminal, Command, CheckCircle2 } from 'lucide-react';
+import { Cpu, Terminal, Zap, CheckCircle2 } from 'lucide-react';
 
 export const OnboardingModal: React.FC = () => {
   const { isOnboardingOpen, setIsOnboardingOpen } = useOSTheme();
@@ -17,11 +17,11 @@ export const OnboardingModal: React.FC = () => {
         'DevMind OS consolidates your development workflow—unifying engineering telemetry, ephemeral workspaces, and intelligence into a single cyber-minimal desktop shell.',
     },
     {
-      icon: Command,
-      title: 'Keyboard-First OS Navigation',
-      subtitle: 'Lightning Fast Access via Spotlight Commands',
+      icon: Zap,
+      title: 'Simulate Before You Change',
+      subtitle: 'See What a Change Affects',
       description:
-        'Press Ctrl+K (or Cmd+K) anywhere inside the app to trigger the Spotlight Command Palette. Access pages, switch workspaces, and run system diagnostics instantly.',
+        'Open Change Simulator from the sidebar, pick a file, and edit or remove lines. It lists the functions, routes and tests that would be affected.',
     },
     {
       icon: Terminal,

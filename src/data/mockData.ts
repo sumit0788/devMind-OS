@@ -1,13 +1,4 @@
-import type { User, Workspace, SystemMetric, ActivityLog, ServiceHealth, CommandItem } from '../types';
-
-export const currentUser: User = {
-  id: 'usr_guest_01',
-  name: 'Sumit Pandey',
-  email: 'sumitpandey7820@gmail.com',
-  provider: 'guest',
-  role: 'Senior Software Architect',
-  workspace: 'DevMind Core Platform',
-};
+import type { Workspace, SystemMetric, ActivityLog, ServiceHealth } from '../types';
 
 export const workspaces: Workspace[] = [
   {
@@ -169,56 +160,5 @@ export const serviceHealthList: ServiceHealth[] = [
     errorRate: '0.120%',
     status: 'degraded',
     requestsPerSec: 48900,
-  },
-];
-
-export const commandItems: CommandItem[] = [
-  {
-    id: 'cmd_1',
-    title: 'Go to Overview Dashboard',
-    description: 'System metrics, active repository telemetry, commit stream & status',
-    category: 'Navigation',
-    shortcut: 'G O',
-    path: '/app/overview',
-  },
-  {
-    id: 'cmd_history',
-    title: 'Go to Repository History',
-    description: 'Browse persisted repository scans and historical analyses',
-    category: 'Navigation',
-    shortcut: 'G H',
-    path: '/app/history',
-  },
-  {
-    id: 'cmd_arch',
-    title: 'Go to Architecture Topology',
-    description: 'Structural decomposition, system layering & data flow diagram',
-    category: 'Navigation',
-    shortcut: 'G A',
-    path: '/app/architecture',
-  },
-  {
-    id: 'cmd_chat',
-    title: 'Go to AI Architecture Chat',
-    description: 'Interactive repository Q&A and pair-programming assistant',
-    category: 'Navigation',
-    shortcut: 'G C',
-    path: '/app/ai-chat',
-  },
-  {
-    id: 'cmd_settings',
-    title: 'Go to Settings',
-    description: 'Configure active workspace and platform preferences',
-    category: 'Navigation',
-    shortcut: 'G S',
-    path: '/app/settings',
-  },
-  {
-    id: 'cmd_6',
-    title: 'Sign Out / Lock Session',
-    description: 'Lock DevMind OS session and return to Auth screen',
-    category: 'Actions',
-    shortcut: '⌘ L',
-    path: '/login',
   },
 ];

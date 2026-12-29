@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { GithubController } from '../controllers/github.controller.js';
+import { authenticateJwt } from '../middleware/auth.middleware.js';
 
 const router = Router();
 
@@ -10,10 +11,7 @@ router.get('/active-repo', GithubController.getActiveRepository);
 router.get('/debug-state', GithubController.getDebugState);
 
 // POST /api/v1/github/select-repo — Select a repository and run full AST ingestion pipeline
-router.post('/select-repo', GithubController.selectRepository);
-
-// POST /api/v1/github/chat — RAG AI Repository Chat
-router.post('/chat', GithubController.chatWithRepo);
+router.post('/select-repo', authenticateJwt, GithubController.selectRepository);
 
 // GET /api/v1/github/repos — List user GitHub repositories
 router.get('/repos', GithubController.listUserRepos);

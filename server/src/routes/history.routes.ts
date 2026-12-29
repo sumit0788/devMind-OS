@@ -1,23 +1,12 @@
-import { Router, Request, Response } from 'express';
+import { Router } from 'express';
 import { HistoryController } from '../controllers/history.controller.js';
+import { authenticateJwt } from '../middleware/auth.middleware.js';
 
 const router = Router();
 
-router.get('/', (req: Request, res: Response) => {
-  (req as any).res = res;
-  return HistoryController.getHistory(req);
-});
-
-router.post('/select/:id', (req: Request, res: Response) => {
-  return HistoryController.selectHistoryItem(req, res);
-});
-
-router.post('/compare', (req: Request, res: Response) => {
-  return HistoryController.compareRepositories(req, res);
-});
-
-router.delete('/:id', (req: Request, res: Response) => {
-  return HistoryController.deleteHistoryItem(req, res);
-});
+router.get('/', HistoryController.getHistory);
+router.post('/select/:id', authenticateJwt, HistoryController.selectHistoryItem);
+router.post('/compare', authenticateJwt, HistoryController.compareRepositories);
+router.delete('/:id', authenticateJwt, HistoryController.deleteHistoryItem);
 
 export default router;

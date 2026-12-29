@@ -25,12 +25,13 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
   const [historyList, setHistoryList] = useState<HistoryRecord[]>([]);
   const [selectedRepoA, setSelectedRepoA] = useState<string>('');
   const [selectedRepoB, setSelectedRepoB] = useState<string>('');
+  const [error, setError] = useState('');
   const [loading, setLoading] = useState<boolean>(false);
   const [comparisonResult, setComparisonResult] = useState<any>(null);
 
   useEffect(() => {
     if (!isOpen) return;
-    fetch(`${API_BASE_URL}/history`)
+    fetch(`${API_BASE_URL}/history`, { credentials: 'include' })
       .then((res) => res.json())
       .then((json) => {
         if (json.success && Array.isArray(json.data)) {
@@ -49,19 +50,21 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
   const handleCompare = () => {
     if (!selectedRepoA || !selectedRepoB) return;
     setLoading(true);
+    setError('');
+    setComparisonResult(null);
 
     fetch(`${API_BASE_URL}/history/compare`, {
       method: 'POST',
+      credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ repoIdA: selectedRepoA, repoIdB: selectedRepoB }),
     })
       .then((res) => res.json())
       .then((json) => {
-        if (json.success) {
-          setComparisonResult(json.data);
-        }
+        if (json.success) setComparisonResult(json.data);
+        else setError(json.error);
       })
-      .catch(() => {})
+      .catch(() => setError('The server is not answering. Try again.'))
       .finally(() => setLoading(false));
   };
 
@@ -77,8 +80,8 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
               <GitCompare className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold font-mono text-white tracking-wide">MULTI-REPOSITORY SNAPSHOT COMPARISON</h2>
-              <p className="text-xs text-slate-400 font-mono">Side-by-side Health, Metrics & Architectural Delta</p>
+              <h2 className="text-lg font-bold font-mono text-white tracking-wide">Compare two projects</h2>
+              <p className="text-xs text-slate-400 font-mono">Health score and size, side by side</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-colors">
@@ -89,13 +92,13 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
         {/* Selection Bar */}
         <div className="p-6 border-b border-white/10 bg-void-900/30 grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-slate-300 font-semibold uppercase">Baseline Repository / Snapshot A</label>
+            <label className="text-xs font-mono text-slate-300 font-semibold uppercase">First project</label>
             <select
               value={selectedRepoA}
               onChange={(e) => setSelectedRepoA(e.target.value)}
               className="w-full bg-void-900 border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyber-cyan"
             >
-              <option value="">Select Snapshot A...</option>
+              <option value="">Choose a project</option>
               {historyList.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.fullName} ({new Date(h.scannedAt).toLocaleDateString()})
@@ -105,13 +108,13 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-mono text-slate-300 font-semibold uppercase">Target Repository / Snapshot B</label>
+            <label className="text-xs font-mono text-slate-300 font-semibold uppercase">Second project</label>
             <select
               value={selectedRepoB}
               onChange={(e) => setSelectedRepoB(e.target.value)}
               className="w-full bg-void-900 border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-cyber-cyan"
             >
-              <option value="">Select Snapshot B...</option>
+              <option value="">Choose a project</option>
               {historyList.map((h) => (
                 <option key={h.id} value={h.id}>
                   {h.fullName} ({new Date(h.scannedAt).toLocaleDateString()})
@@ -126,7 +129,7 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
             disabled={!selectedRepoA || !selectedRepoB || loading}
             className="w-full bg-cyber-cyan text-void-950 font-mono font-bold text-xs"
           >
-            {loading ? 'COMPARING...' : 'RUN COMPARISON ANALYSIS'}
+            {loading ? 'Comparing' : 'Compare'}
           </Button>
         </div>
 
@@ -136,7 +139,7 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
             <>
               {/* Verdict Banner */}
               <div className="p-4 rounded-xl bg-cyber-cyan/10 border border-cyber-cyan/30 space-y-1">
-                <div className="text-xs font-mono font-bold text-cyber-cyan uppercase">AI ARCHITECT COMPARISON VERDICT</div>
+                <div className="text-xs font-mono font-bold text-cyber-cyan uppercase">Result</div>
                 <p className="text-xs text-slate-200">{comparisonResult.comparison.verdict}</p>
               </div>
 
@@ -150,12 +153,12 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
                   </div>
                   <div className="grid grid-cols-2 gap-3 text-xs font-mono">
                     <div className="p-2.5 rounded-lg bg-void-950 border border-white/5">
-                      <div className="text-slate-400">MAINTAINABILITY</div>
-                      <div className="text-lg font-bold text-cyber-cyan">{comparisonResult.repoA.maintainabilityScore} / 100</div>
+                      <div className="text-slate-400">HEALTH SCORE</div>
+                      <div className="text-lg font-bold text-cyber-cyan">{comparisonResult.repoA.maintainabilityScore ?? '–'} / 100</div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-void-950 border border-white/5">
                       <div className="text-slate-400">HEALTH GRADE</div>
-                      <div className="text-lg font-bold text-white">{comparisonResult.repoA.healthGrade}</div>
+                      <div className="text-lg font-bold text-white">{comparisonResult.repoA.healthGrade ?? '–'}</div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-void-950 border border-white/5">
                       <div className="text-slate-400">TOTAL FILES</div>
@@ -176,12 +179,12 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
                   </div>
                   <div className="grid grid-cols-2 gap-3 text-xs font-mono">
                     <div className="p-2.5 rounded-lg bg-void-950 border border-white/5">
-                      <div className="text-slate-400">MAINTAINABILITY</div>
-                      <div className="text-lg font-bold text-cyber-cyan">{comparisonResult.repoB.maintainabilityScore} / 100</div>
+                      <div className="text-slate-400">HEALTH SCORE</div>
+                      <div className="text-lg font-bold text-cyber-cyan">{comparisonResult.repoB.maintainabilityScore ?? '–'} / 100</div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-void-950 border border-white/5">
                       <div className="text-slate-400">HEALTH GRADE</div>
-                      <div className="text-lg font-bold text-white">{comparisonResult.repoB.healthGrade}</div>
+                      <div className="text-lg font-bold text-white">{comparisonResult.repoB.healthGrade ?? '–'}</div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-void-950 border border-white/5">
                       <div className="text-slate-400">TOTAL FILES</div>
@@ -198,7 +201,7 @@ export const RepoComparisonModal: React.FC<RepoComparisonModalProps> = ({ isOpen
           ) : (
             <div className="py-16 text-center space-y-2 text-slate-400 text-xs font-mono">
               <GitCompare className="w-8 h-8 mx-auto text-slate-500 mb-2" />
-              <p>Select two repository snapshots above to generate side-by-side comparison analytics.</p>
+              <p>{error || 'Choose two projects above.'}</p>
             </div>
           )}
         </div>

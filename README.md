@@ -102,8 +102,8 @@ graph TD
 | `GET /api/health` | `GET` | Lightweight server readiness & Gemini AI health status. |
 | `POST /api/v1/github/select-repo` | `POST` | Triggers complete 9-stage repository ingestion pipeline. |
 | `GET /api/v1/github/active-repo` | `GET` | Fetches active scanned repository metadata & health score. |
-| `POST /api/v1/intelligence/chat` | `POST` | Intent-guided conversational AI query endpoint. |
 | `GET /api/v1/twin/graph` | `GET` | Fetches digital twin architectural graph (nodes & edges). |
+| `GET /api/v1/overview` | `GET` | Report of the account's open project, or of the sample project when there is none: health grade from 13 checks with a final decision, which features are ready to go live, metro map of the features, files to handle with care, quiz, code map, architecture. |
 | `GET /api/v1/history` | `GET` | Returns list of scanned repository historical snapshots. |
 
 ---
@@ -128,8 +128,18 @@ GITHUB_CLIENT_ID="your-github-client-id"
 GITHUB_CLIENT_SECRET="your-github-client-secret"
 GITHUB_CALLBACK_URL="http://localhost:4000/auth/github/callback"
 
-# JWT Secret
-JWT_SECRET="devmind_super_secret_jwt_key_2026"
+# Google OAuth Credentials
+GOOGLE_CLIENT_ID="your_google_client_id"
+GOOGLE_CLIENT_SECRET="your_google_client_secret"
+GOOGLE_CALLBACK_URL="http://localhost:4000/auth/google/callback"
+
+# Sign-in sessions (JWT): two different long random values
+JWT_SECRET="your_random_access_secret"
+REFRESH_TOKEN_SECRET="your_random_refresh_secret"
+
+# Address of the website: sign-in returns here, and only these origins may use the API
+FRONTEND_URL="http://localhost:5173"
+CORS_ORIGIN="http://localhost:5173"
 ```
 
 ### **Single-Command Startup Concept**

@@ -4,9 +4,7 @@ import { authenticateJwt } from '../middleware/auth.middleware.js';
 
 const router = Router();
 
-// Allow authenticated or public guest calls for demo mode
-router.post('/scan', IntelligenceController.triggerScan);
-router.post('/chat', IntelligenceController.chat);
+router.post('/scan', authenticateJwt, IntelligenceController.triggerScan);
 router.get('/report', IntelligenceController.generateReport);
 router.get('/stats', IntelligenceController.getStats);
 router.get('/:repoId/stats', IntelligenceController.getStats);
@@ -21,7 +19,5 @@ router.get('/dependency-why', IntelligenceController.getDependencyWhy);
 router.get('/architecture-why', IntelligenceController.getArchitectureWhy);
 router.get('/priority-queue', IntelligenceController.getPriorityQueue);
 router.get('/file-inspection', IntelligenceController.getFileInspection);
-router.get('/ai-status', IntelligenceController.getAiStatus);
-router.get('/ai/status', IntelligenceController.getAiStatus);
 
 export default router;

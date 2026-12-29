@@ -1,380 +1,216 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Code, Download, HelpCircle, Zap } from 'lucide-react';
 import { useRepositoryContext } from '../context/RepositoryContext';
 import { API_BASE_URL } from '../config/apiConfig';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { AiFixModal } from '../components/twin/AiFixModal';
 import { WhyScoreModal } from '../components/intelligence/WhyScoreModal';
 import { FileInspectionModal } from '../components/intelligence/FileInspectionModal';
-import { CounterfactualSimulator, type CounterfactualScenario } from '../components/twin/CounterfactualSimulator';
-import { DigitalTwinGraph, type TwinNode, type TwinEdge } from '../components/twin/DigitalTwinGraph';
-import {
-  Zap,
-  MessageSquareCode,
-  ShieldAlert,
-  CheckCircle2,
-  HelpCircle,
-  Code,
-} from 'lucide-react';
+import { ChangeInputPanel } from '../components/twin/ChangeInputPanel';
+import { CodeText } from '../components/twin/CodeText';
+import { ImpactGraph } from '../components/twin/ImpactGraph';
+import { AnalysisStatus, ChangedCode, CompilerFindings, ImpactLists, LoadFailures, Notes, RiskAnalysis, TheChange } from '../components/twin/ImpactResults';
+import { downloadText, impactReport } from '../utils/impactReport';
+import type { ChangeRequest, SimulationDetails } from '../types/changeImpact';
 
-export interface SimulationDetails {
-  impact: {
-    target: {
-      id: string;
-      name: string;
-      path: string;
-      category: string;
-      linesOfCode: number;
-      complexity: number;
-    };
-    blastRadius: {
-      directImpactFiles: string[];
-      indirectImpactFiles: string[];
-      affectedFilesCount: number;
-      affectedFunctionsCount: number;
-      affectedApisCount: number;
-      affectedComponentsCount: number;
-      affectedDatabaseModelsCount: number;
-      affectedTestsCount?: number;
-      affectedApis: string[];
-      affectedComponents: string[];
-      affectedDatabaseModels: string[];
-      affectedTests?: string[];
-      maxDependencyDepth: number;
-      dependencyCentralityScore: number;
-    };
-    impactedNodes: {
-      id: string;
-      label: string;
-      category: string;
-      impactType: 'DIRECT' | 'INDIRECT';
-      riskLevel: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    }[];
-  };
-  risk: {
-    score: number;
-    category: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    breakdown: {
-      baseScore: number;
-      filesMultiplier: number;
-      apisMultiplier: number;
-      depthBoost: number;
-      centralityBoost: number;
-      complexityBoost: number;
-    };
-    finalVerdict: 'APPROVE' | 'NEEDS REVIEW' | 'REQUEST CHANGES';
-    testingRequirements: string[];
-  };
-  aiReview: {
-    riskCategory: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    summary: string;
-    findings: {
-      severity: 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';
-      category: string;
-      title: string;
-      description: string;
-      location: {
-        file: string;
-        line?: number;
-        function?: string;
-        dependency?: string;
-      };
-    }[];
-    proposedFixAvailable: boolean;
-    providerUsed: string;
-    isFallback: boolean;
-  };
-}
+const RISK_TONE = {
+  LOW: 'text-emerald-400 border-emerald-500/40',
+  MEDIUM: 'text-amber-400 border-amber-500/40',
+  HIGH: 'text-rose-400 border-rose-500/40',
+  CRITICAL: 'text-rose-400 border-rose-500/60',
+};
+
+const Metric: React.FC<{ label: string; value: string; tone: string }> = ({ label, value, tone }) => (
+  <div className="p-3 rounded-xl bg-void-950 border border-white/10 space-y-1">
+    <span className="text-slate-400 text-[10px] uppercase font-bold block">{label}</span>
+    <span className={`text-lg font-bold ${tone}`}>{value}</span>
+  </div>
+);
 
 export const ChangeSimulatorPage: React.FC = () => {
   const { currentRepo } = useRepositoryContext();
-  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
-  const [nodes, setNodes] = useState<TwinNode[]>([]);
-  const [edges, setEdges] = useState<TwinEdge[]>([]);
-  const [activeScenario, setActiveScenario] = useState<CounterfactualScenario | null>(null);
-  const [simulationResult, setSimulationResult] = useState<SimulationDetails | null>(null);
-  const [isSimulating, setIsSimulating] = useState<boolean>(false);
-
-  // Modals state
-  const [isAiFixOpen, setIsAiFixOpen] = useState<boolean>(false);
-  const [isWhyScoreOpen, setIsWhyScoreOpen] = useState<boolean>(false);
+  const [request, setRequest] = useState<{ body: ChangeRequest; label: string; before: string } | null>(null);
+  const [result, setResult] = useState<SimulationDetails | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [isSimulating, setIsSimulating] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [isWhyScoreOpen, setIsWhyScoreOpen] = useState(false);
   const [inspectedFilePath, setInspectedFilePath] = useState<string | null>(null);
 
-  useEffect(() => {
-    fetch(`${API_BASE_URL}/twin/graph`)
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.success && json.data) {
-          setNodes(json.data.nodes || []);
-          setEdges(json.data.edges || []);
-        }
-      })
-      .catch(() => {});
-  }, [currentRepo]);
+  const graphRef = useRef<HTMLDivElement>(null);
+  const latestRun = useRef(0);
 
-  const handleSelectScenario = async (scenario: CounterfactualScenario) => {
-    setActiveScenario(scenario);
+  const reset = () => {
+    latestRun.current++;
+    setRequest(null);
+    setResult(null);
+    setFailure(null);
+    setSelectedId(null);
+    setIsSimulating(false);
+  };
+
+  const simulate = async (body: ChangeRequest, label: string, before: string) => {
+    const run = ++latestRun.current;
+    setRequest({ body, label, before });
+    setResult(null);
+    setFailure(null);
+    setSelectedId(null);
     setIsSimulating(true);
-
     try {
-      const targetNode = nodes.find((n) => n.label === scenario.symbol || n.path.includes(scenario.targetFile)) || nodes[0];
-      const res = await fetch(`${API_BASE_URL}/twin/simulate`, {
+      const response = await fetch(`${API_BASE_URL}/twin/simulate`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          targetId: targetNode?.id || 'node-1',
-          symbol: scenario.symbol || 'validateUser',
-          changeDescription: scenario.description,
-        }),
+        body: JSON.stringify(body),
       });
-
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data) {
-          setSimulationResult(json.data);
-        }
+      const json = await response.json();
+      if (run !== latestRun.current) return;
+      if (response.ok && json.success) {
+        const details: SimulationDetails = json.data;
+        setResult(details);
+        setSelectedId(details.impact.analysis.changedEntities[0]?.entityId || null);
+      } else {
+        setFailure(json.message || `The server answered with status ${response.status}.`);
       }
-    } catch (err) {
-      console.error('Failed to run simulation:', err);
+    } catch (error) {
+      if (run !== latestRun.current) return;
+      setFailure(`The analysis did not finish: ${(error as Error).message}`);
     } finally {
-      setIsSimulating(false);
+      if (run === latestRun.current) setIsSimulating(false);
     }
   };
 
-  const handleAskDevMind = () => {
-    if (!activeScenario && !simulationResult) return;
-    const title = activeScenario?.title || simulationResult?.impact.target.name || 'this function';
-    const prompt = `Why is changing ${title} dangerous? Explain the affected callers, API routes, and test suites.`;
-    navigate(`/app/ai-chat?question=${encodeURIComponent(prompt)}`);
+  const showInGraph = (entityId: string) => {
+    setSelectedId(entityId);
+    graphRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+
+  const downloadReport = () => {
+    if (!request || !result) return;
+    const name = result.impact.target.path.split('/').pop()!.replace(/[^\w.-]/g, '_');
+    downloadText(`impact-report-${name}.md`, impactReport(request.label, currentRepo?.name || 'Active repository', result, { before: request.before, after: 'modifiedSource' in request.body ? request.body.modifiedSource : null }));
+  };
+
+  const analysis = result?.impact.analysis;
+  const risk = result?.risk;
+  const editedSource = request && 'modifiedSource' in request.body ? { filePath: request.body.filePath, text: request.body.modifiedSource } : undefined;
 
   return (
     <div className="space-y-8 font-sans select-none max-w-7xl mx-auto px-4 py-6">
-      {/* 1. PAGE TITLE & SUBTITLE */}
       <div className="border-b border-white/10 pb-5 space-y-1 font-mono">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2">
-          <span>DevMind OS — Change Simulator</span>
-        </h1>
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">DevMind OS - Change Simulator</h1>
         <p className="text-xs text-slate-400 font-sans leading-relaxed max-w-3xl">
-          Simulate a code change before you commit. DevMind traces the repository graph to predict what breaks.
+          Pick any file, change its lines or take the whole file away. DevMind finds the exact code you changed and reports everything that depends on it.
         </p>
-
-        {/* Repository status strip */}
-        <div className="pt-2 flex items-center gap-2 text-[11px] text-slate-400 font-mono">
-          <span className="text-cyber-cyan font-bold">{currentRepo?.name || 'PREPVAULT'}</span>
-          <span>•</span>
-          <span>{currentRepo?.totalFiles || 86} FILES</span>
-          <span>•</span>
-          <span>{(currentRepo?.totalLoc || 22166).toLocaleString()} LOC</span>
-          <span>•</span>
-          <span className="text-emerald-400 font-bold">AST READY</span>
+        <div className="pt-2 flex items-center gap-2 text-[11px] text-slate-400">
+          <span className="text-cyber-cyan font-bold">{currentRepo?.name || 'Active repository'}</span>
+          {analysis && (
+            <span>
+              - {analysis.stats.filesAnalyzed} files, {analysis.stats.entities} code entities, {analysis.stats.edges} dependencies read
+            </span>
+          )}
         </div>
       </div>
 
-      {/* 2. SCENARIO SELECTOR CARD */}
-      <CounterfactualSimulator
-        onSelectScenario={handleSelectScenario}
-        onReset={() => {
-          setActiveScenario(null);
-          setSimulationResult(null);
-        }}
-      />
+      <ChangeInputPanel isSimulating={isSimulating} initialFile={searchParams.get('target') || undefined} onSimulate={simulate} onReset={reset} />
 
-      {/* 3. SIMULATION RESULTS SECTION */}
       {isSimulating && (
         <Card interactive={false} className="p-8 bg-void-900 border-cyber-cyan/30 text-center font-mono space-y-3">
           <div className="inline-flex p-3 rounded-full bg-cyber-cyan/10 text-cyber-cyan animate-spin">
             <Zap className="w-6 h-6" />
           </div>
-          <div className="text-sm font-bold text-white uppercase">EXECUTING AST TRAVERSAL & BLAST RADIUS SIMULATION...</div>
-          <div className="text-xs text-slate-400">Traversing call trees, calculating graph centrality, and matching API contracts...</div>
+          <div className="text-sm font-bold text-white uppercase" role="status">
+            ANALYSING THE CHANGE...
+          </div>
+          <div className="text-xs text-slate-400 font-sans">The first analysis of a repository reads every source file and can take longer.</div>
         </Card>
       )}
 
-      {activeScenario && simulationResult && !isSimulating && (
-        <div className="space-y-6 font-mono text-xs">
-          {/* Status Line */}
-          <div className="p-3.5 rounded-xl bg-void-950 border border-cyber-cyan/40 flex items-center justify-between gap-2 shadow-lg">
-            <div className="flex items-center gap-2 text-cyber-cyan font-bold uppercase text-xs">
-              <CheckCircle2 className="w-4 h-4 text-cyber-cyan" />
-              <span>SIMULATION COMPLETE</span>
-            </div>
-            <div className="text-slate-400 text-[11px] font-sans">
-              AST traversal · {simulationResult.impact.blastRadius.affectedFilesCount} affected nodes · {simulationResult.impact.blastRadius.affectedApisCount} API routes · {simulationResult.impact.blastRadius.affectedTestsCount || 2} test suites
-            </div>
+      {failure && (
+        <Card interactive={false} className="p-5 bg-void-900 border border-amber-500/40 font-mono text-xs">
+          <div className="space-y-3" role="alert">
+            <div className="text-amber-300 font-bold uppercase">CHANGE NOT ANALYSED</div>
+            <p className="text-slate-300 font-sans"><CodeText text={failure} /></p>
           </div>
+        </Card>
+      )}
 
-          {/* SIMULATION RESULT SUMMARY CARD */}
-          <Card interactive={false} className="p-6 bg-void-900 border-2 border-cyber-cyan/40 shadow-2xl space-y-5">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
-              <div className="space-y-1">
-                <span className="text-[10px] text-cyber-cyan font-bold uppercase tracking-wider block">
-                  SIMULATION RESULT
-                </span>
-                <h3 className="text-xl font-extrabold text-white">
-                  "{activeScenario.title}"
-                </h3>
-                <p className="text-xs text-slate-400 font-sans">
-                  Target: <span className="text-cyber-cyan font-bold">{activeScenario.targetFile}</span> ({activeScenario.symbol || 'validateUser'})
-                </p>
+      {request && result && analysis && risk && (
+        <div className="space-y-6 font-mono text-xs">
+          <AnalysisStatus analysis={analysis} />
+
+          <Card interactive={false} className="p-6 bg-void-900 border-2 border-cyber-cyan/40 shadow-2xl">
+            <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row items-start justify-between gap-4 border-b border-white/10 pb-4">
+                <div className="space-y-2 min-w-0 w-full sm:w-auto sm:flex-1">
+                  <h2 className="text-xl font-extrabold text-white break-words [overflow-wrap:anywhere]">{request.label}</h2>
+                  <p className="text-sm text-slate-300 font-sans leading-relaxed break-words"><CodeText text={analysis.summary} /></p>
+                </div>
+                <div className={`p-3 rounded-2xl bg-void-950 border text-right shrink-0 ${RISK_TONE[risk.category]}`}>
+                  <div className="text-[10px] text-slate-400 font-bold uppercase">RISK</div>
+                  <div className="text-2xl font-extrabold">{risk.score} / 100</div>
+                  <div className="text-[10px] font-bold uppercase">
+                    {risk.category} - {risk.finalVerdict}
+                  </div>
+                </div>
               </div>
 
-              {/* Risk Badge */}
-              <div className="flex items-center gap-3 shrink-0">
-                <div className="p-3 rounded-2xl bg-void-950 border border-rose-500/40 text-right">
-                  <div className="text-[10px] text-slate-400 font-bold uppercase">PREDICTED RISK</div>
-                  <div className="text-2xl font-extrabold text-rose-400">
-                    {simulationResult.risk.score} / 100
-                  </div>
-                  <div className="text-[10px] text-rose-300 font-bold uppercase">{simulationResult.risk.category} RISK</div>
-                </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                <Metric label="Stop loading" value={String(analysis.loadFailures.length)} tone={analysis.loadFailures.length > 0 ? 'text-rose-400' : 'text-white'} />
+                <Metric label="Direct impact" value={String(analysis.direct.length)} tone="text-rose-400" />
+                <Metric label="Indirect impact" value={String(analysis.indirect.length)} tone="text-indigo-300" />
+                <Metric label="Files" value={String(analysis.affectedFiles.length)} tone="text-white" />
+                <Metric label="API routes" value={String(analysis.affectedApis.length)} tone="text-white" />
+                <Metric label="Tests" value={String(analysis.affectedTests.length)} tone="text-white" />
+              </div>
 
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setIsWhyScoreOpen(true)}
-                  leftIcon={<HelpCircle className="w-3.5 h-3.5 text-cyber-cyan" />}
-                  className="border-cyber-cyan/30 text-cyber-cyan font-mono text-xs"
-                >
+              <div className="flex items-center gap-3 flex-wrap">
+                <Button size="sm" onClick={downloadReport} leftIcon={<Download className="w-3.5 h-3.5" />} className="font-mono text-xs">
+                  DOWNLOAD REPORT
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setIsWhyScoreOpen(true)} leftIcon={<HelpCircle className="w-3.5 h-3.5 text-cyber-cyan" />} className="font-mono text-xs border-cyber-cyan/30 text-cyber-cyan">
                   WHY THIS SCORE?
+                </Button>
+                <Button variant="secondary" size="sm" onClick={() => setInspectedFilePath(result.impact.target.path)} leftIcon={<Code className="w-3.5 h-3.5 text-cyber-cyan" />} className="font-mono text-xs border-cyber-cyan/30 text-cyber-cyan">
+                  INSPECT FILE
                 </Button>
               </div>
             </div>
-
-            {/* Impact Highlights */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-void-950 border border-white/10 space-y-1">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">DOWNSTREAM CALLERS</span>
-                <span className="text-lg font-bold text-white">{simulationResult.impact.blastRadius.affectedFilesCount} files</span>
-              </div>
-              <div className="p-3 rounded-xl bg-void-950 border border-white/10 space-y-1">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">AFFECTED API ROUTES</span>
-                <span className="text-lg font-bold text-rose-400">{simulationResult.impact.blastRadius.affectedApisCount} routes</span>
-              </div>
-              <div className="p-3 rounded-xl bg-void-950 border border-white/10 space-y-1">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">TEST SUITES AT RISK</span>
-                <span className="text-lg font-bold text-amber-400">{simulationResult.impact.blastRadius.affectedTestsCount || 2} test files</span>
-              </div>
-              <div className="p-3 rounded-xl bg-void-950 border border-white/10 space-y-1">
-                <span className="text-slate-400 text-[10px] uppercase font-bold block">LAYERS CROSSED</span>
-                <span className="text-lg font-bold text-purple-400">{simulationResult.impact.blastRadius.maxDependencyDepth} layers</span>
-              </div>
-            </div>
           </Card>
 
-          {/* IMPACT GRAPH (AST VISUALIZATION) */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-mono font-bold text-white uppercase">
-              <span className="flex items-center gap-2">
-                <Zap className="w-4 h-4 text-cyber-cyan" />
-                <span>IMPACT GRAPH (AST DEPENDENCY TRAVERSAL)</span>
-              </span>
-              <span className="text-slate-400 text-[11px]">Focal Target + Downstream Cascades</span>
-            </div>
-
-            <Card interactive={false} className="p-4 bg-void-950 border border-white/10 h-[420px] overflow-hidden relative">
-              <DigitalTwinGraph
-                nodes={nodes}
-                edges={edges}
-                selectedNodeId={nodes[0]?.id || null}
-                impactedDirectIds={simulationResult.impact.impactedNodes.map((n) => n.id)}
-                onSelectNode={() => {}}
-              />
-            </Card>
-          </div>
-
-          {/* WHY THIS MATTERS (AI REASONING & REMEDIATION) */}
-          <Card interactive={false} className="p-6 bg-void-900 border border-purple-500/30 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-white/10 pb-3">
-              <span className="text-xs font-mono font-bold text-purple-300 uppercase tracking-wider flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4 text-purple-400" />
-                <span>WHY THIS MATTERS & AI REMEDIATION</span>
-              </span>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-purple-500/10 text-purple-300 border border-purple-500/30">
-                {simulationResult.aiReview.isFallback ? 'DEVMIND LOCAL REASONING MODE' : 'GEMINI GROUNDED REASONING'}
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-200 leading-relaxed font-sans">
-              {simulationResult.aiReview.summary}
-            </p>
-
-            {/* ACTION BUTTONS */}
-            <div className="flex items-center gap-3 pt-2 flex-wrap">
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => setInspectedFilePath(activeScenario?.targetFile || 'UserService.ts')}
-                leftIcon={<Code className="w-3.5 h-3.5 text-cyber-cyan" />}
-                className="font-mono text-xs border-cyber-cyan/30 text-cyber-cyan"
-              >
-                VIEW CODE EVIDENCE
-              </Button>
-
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleAskDevMind}
-                leftIcon={<MessageSquareCode className="w-3.5 h-3.5 text-purple-400" />}
-                className="font-mono text-xs border-purple-500/30 text-purple-300"
-              >
-                ASK DEVMIND
-              </Button>
-
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={() => setIsAiFixOpen(true)}
-                leftIcon={<Zap className="w-3.5 h-3.5 text-void-950" />}
-                className="bg-cyber-cyan text-void-950 font-mono font-bold text-xs shadow-neon-glow"
-              >
-                GENERATE GIT PATCH
-              </Button>
-            </div>
-          </Card>
+          <TheChange analysis={analysis} before={request.before} after={'modifiedSource' in request.body ? request.body.modifiedSource : null} />
+          <LoadFailures failures={analysis.loadFailures} />
+          <CompilerFindings findings={analysis.compilerFindings} />
+          <ChangedCode analysis={analysis} onSelect={showInGraph} />
+          {analysis.semanticChange && (
+            <>
+              <div ref={graphRef} className="scroll-mt-4">
+                <ImpactGraph analysis={analysis} selectedId={selectedId} onSelect={setSelectedId} editedSource={editedSource} />
+              </div>
+              <ImpactLists analysis={analysis} onSelect={showInGraph} />
+              <RiskAnalysis risk={risk} />
+            </>
+          )}
+          <Notes limitations={analysis.limitations} />
         </div>
       )}
 
-      {/* Modals */}
-      <AiFixModal
-        isOpen={isAiFixOpen}
-        onClose={() => setIsAiFixOpen(false)}
-        targetPath={activeScenario?.targetFile || 'UserService.ts'}
-        patchDescription={activeScenario?.description || 'Potential breaking change on consumer contracts'}
-      />
+      {risk && result && (
+        <WhyScoreModal
+          isOpen={isWhyScoreOpen}
+          onClose={() => setIsWhyScoreOpen(false)}
+          targetName={result.impact.target.path}
+          score={risk.score}
+          category={risk.category}
+          impactSummary={risk.impactSummary}
+          factors={risk.factors}
+        />
+      )}
 
-      <WhyScoreModal
-        isOpen={isWhyScoreOpen}
-        onClose={() => setIsWhyScoreOpen(false)}
-        targetName={activeScenario?.targetFile || 'UserService.ts'}
-        score={simulationResult?.risk.score || 82}
-        category={simulationResult?.risk.category || 'CRITICAL'}
-        impactSummary={{
-          directCallersCount: simulationResult?.impact.blastRadius.affectedFilesCount || 6,
-          transitiveDependentsCount: simulationResult?.impact.blastRadius.indirectImpactFiles.length || 11,
-          apiRoutesAffectedCount: simulationResult?.impact.blastRadius.affectedApisCount || 3,
-          testsAffectedCount: simulationResult?.impact.blastRadius.affectedTestsCount || 2,
-          securityPathsAffectedCount: 1,
-          totalFilesAffected: simulationResult?.impact.blastRadius.affectedFilesCount || 6,
-          maxDepth: simulationResult?.impact.blastRadius.maxDependencyDepth || 3,
-        }}
-        factors={[
-          { label: 'Direct Callers Boundary', points: 25, measuredDetail: '6 downstream file callers', source: 'AST Traversal' },
-          { label: 'Transitive Multi-hop Cascades', points: 20, measuredDetail: '11 indirect dependency paths', source: 'Graph BFS' },
-          { label: 'API Route Exposure', points: 20, measuredDetail: '3 exposed REST API endpoints', source: 'Route Matcher' },
-          { label: 'Test Suite Coverage Gap', points: 15, measuredDetail: '2 test files require updating', source: 'Test Scanner' },
-          { label: 'Cyclomatic Complexity', points: 10, measuredDetail: 'Avg complexity 8.4', source: 'AST Complexity' },
-          { label: 'Security Sensitive Path', points: 10, measuredDetail: 'Auth & session token boundary', source: 'Security Classifier' },
-        ]}
-      />
-
-      <FileInspectionModal
-        isOpen={Boolean(inspectedFilePath)}
-        onClose={() => setInspectedFilePath(null)}
-        filePath={inspectedFilePath}
-      />
+      <FileInspectionModal isOpen={Boolean(inspectedFilePath)} onClose={() => setInspectedFilePath(null)} filePath={inspectedFilePath} />
     </div>
   );
 };

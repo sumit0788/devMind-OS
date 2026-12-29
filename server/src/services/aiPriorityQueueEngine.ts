@@ -5,7 +5,7 @@ import { TwinGraphGenerator } from '../twin/twinGraph.js';
 import { SecurityAuditor, SecurityReport } from '../intelligence/security/securityAuditor.js';
 import { TestAuditor, TestingReport } from '../intelligence/testing/testAuditor.js';
 import { DependencyAuditor, DependencyReport } from '../intelligence/dependency/dependencyAuditor.js';
-import type { RepositoryAnalysisPayload } from './githubIngestionService.js';
+import type { RepositoryAnalysisPayload } from './repositoryAnalysis.js';
 
 export interface HurtingFactor {
   filePath: string;

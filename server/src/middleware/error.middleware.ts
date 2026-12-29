@@ -14,6 +14,12 @@ export class ApiError extends Error {
   }
 }
 
+const DATABASE_UNAVAILABLE_CODES = new Set(['P1000', 'P1001', 'P1002', 'P1003', 'P1008', 'P1017', 'P2024']);
+
+export const isDatabaseUnavailable = (err: unknown): boolean =>
+  err instanceof Prisma.PrismaClientInitializationError ||
+  (err instanceof Prisma.PrismaClientKnownRequestError && DATABASE_UNAVAILABLE_CODES.has(err.code));
+
 export const errorHandler = (
   err: Error | ApiError | Prisma.PrismaClientKnownRequestError,
   _req: Request,
@@ -28,6 +34,10 @@ export const errorHandler = (
     statusCode = err.statusCode;
     message = err.message;
     errors = err.errors;
+  } else if (isDatabaseUnavailable(err)) {
+    statusCode = 503;
+    message = 'The database is not reachable right now. Try again in a moment.';
+    logger.error('Database unavailable:', err);
   } else if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === 'P2002') {
       statusCode = 409;

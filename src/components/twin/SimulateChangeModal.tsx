@@ -52,18 +52,26 @@ export interface SimulationResponse {
       snippet?: string;
       line?: number;
     }[];
+    evidenceTrail?: any;
   };
   risk: {
     score: number;
     category: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    breakdown: {
-      baseScore: number;
-      filesMultiplier: number;
-      apisMultiplier: number;
-      depthBoost: number;
-      centralityBoost: number;
-      complexityBoost: number;
+    impactSummary?: {
+      directCallersCount: number;
+      transitiveDependentsCount: number;
+      apiRoutesAffectedCount: number;
+      testsAffectedCount: number;
+      securityPathsAffectedCount: number;
+      totalFilesAffected: number;
+      maxDepth: number;
     };
+    factors?: {
+      label: string;
+      points: number;
+      measuredDetail: string;
+      source: string;
+    }[];
     finalVerdict: 'APPROVE' | 'NEEDS REVIEW' | 'REQUEST CHANGES';
     testingRequirements: string[];
   };
@@ -111,39 +119,42 @@ export const SimulateChangeModal: React.FC<SimulateChangeModalProps> = ({
   const [changeDescription, setChangeDescription] = useState<string>('');
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
   const [progressStage, setProgressStage] = useState<string>('');
+  const [simulationError, setSimulationError] = useState<string>('');
   const [simulationResult, setSimulationResult] = useState<SimulationResponse | null>(null);
   const [isWhyScoreModalOpen, setIsWhyScoreModalOpen] = useState<boolean>(false);
 
   useEffect(() => {
     if (selectedNode) {
       setTargetId(selectedNode.id);
-    } else if (nodes.length > 0) {
-      setTargetId(nodes[0].id);
+    } else {
+      setTargetId('');
     }
   }, [selectedNode, nodes]);
 
   if (!isOpen) return null;
 
   const handleRunSimulation = async () => {
-    if (!targetId) return;
+    if (!targetId && !changeDescription.trim()) return;
 
     setIsSimulating(true);
+    setSimulationError('');
     setProgressStage('Traversing AST & Building Dependency Graph...');
 
     try {
       const res = await fetch(`${API_BASE_URL}/twin/simulate`, {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ targetId, changeType, changeDescription }),
+        body: JSON.stringify({ targetId: targetId || undefined, changeType, changeDescription }),
       });
 
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data) {
-          setProgressStage('Simulation Complete');
-          setSimulationResult(json.data);
-          onSimulationComplete(json.data);
-        }
+      const json = await res.json();
+      if (res.ok && json.success && json.data) {
+        setProgressStage('Simulation Complete');
+        setSimulationResult(json.data);
+        onSimulationComplete(json.data);
+      } else {
+        setSimulationError(json.code === 'TARGET_NOT_RESOLVED' ? `TARGET NOT RESOLVED: ${json.message}` : json.message || 'Simulation failed');
       }
     } catch (err) {
       console.error('Simulation error:', err);
@@ -198,6 +209,7 @@ export const SimulateChangeModal: React.FC<SimulateChangeModalProps> = ({
               onChange={(e) => setTargetId(e.target.value)}
               className="w-full bg-void-900 border border-white/15 text-white rounded-lg text-xs p-2.5 font-mono outline-none focus:border-cyber-cyan"
             >
+              <option value="">Resolve from change description</option>
               {nodes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.label} ({n.path}) [{n.category.toUpperCase()}]
@@ -246,12 +258,18 @@ export const SimulateChangeModal: React.FC<SimulateChangeModalProps> = ({
             variant="primary"
             size="lg"
             onClick={handleRunSimulation}
-            disabled={isSimulating || !targetId}
+            disabled={isSimulating || (!targetId && !changeDescription.trim())}
             className="w-full justify-center shadow-glow-cyan font-mono text-xs"
             leftIcon={isSimulating ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Flame className="w-4 h-4" />}
           >
             {isSimulating ? progressStage : 'Run AI Change Impact Simulation'}
           </Button>
+        )}
+
+        {simulationError && (
+          <div className="p-3 rounded-xl bg-void-950 border border-amber-500/40 text-amber-200 font-mono text-xs">
+            {simulationError}
+          </div>
         )}
 
         {/* Simulation Results Display */}
@@ -315,34 +333,11 @@ export const SimulateChangeModal: React.FC<SimulateChangeModalProps> = ({
 
             {/* 3. Grounded AST Evidence Trail */}
             <EvidencePanel
-              evidence={{
-                target: {
-                  file: simulationResult.impact.target.name,
-                  layer: simulationResult.impact.target.category,
-                },
-                directReferences: simulationResult.impact.blastRadius.directImpactFiles.map((f, i) => ({
-                  file: f,
-                  line: (i + 1) * 12 + 5,
-                  layer: 'API',
-                  isDirect: true,
-                })),
-                transitivePaths: simulationResult.impact.blastRadius.indirectImpactFiles.slice(0, 2).map((f, i) => ({
-                  chain: [f, simulationResult.impact.blastRadius.directImpactFiles[0] || 'middleware.ts', simulationResult.impact.target.name],
-                  depth: i + 2,
-                })),
-                affectedLayers: ['API', 'Services', 'Data'],
-                testRelationships: [
-                  { testFile: `${simulationResult.impact.target.name.replace(/\.[^/.]+$/, '')}.test.ts`, type: 'UNIT', status: 'REQUIRED' },
-                  { testFile: `integration.test.ts`, type: 'INTEGRATION', status: 'REQUIRED' },
-                ],
-                summary: {
-                  astRelationshipsCount: simulationResult.impact.blastRadius.affectedFilesCount * 2,
-                  dependencyPathsCount: simulationResult.impact.blastRadius.maxDependencyDepth * 2,
-                  architecturalLayersCount: 3,
-                },
+              evidence={simulationResult.impact.evidenceTrail ? {
+                ...simulationResult.impact.evidenceTrail,
                 riskScore: simulationResult.risk.score,
                 riskCategory: simulationResult.risk.category,
-              }}
+              } : null}
             />
 
             {/* Modal Actions */}
@@ -371,7 +366,7 @@ export const SimulateChangeModal: React.FC<SimulateChangeModalProps> = ({
             targetName={simulationResult.impact.target.name}
             score={simulationResult.risk.score}
             category={simulationResult.risk.category}
-            impactSummary={{
+            impactSummary={simulationResult.risk.impactSummary || {
               directCallersCount: simulationResult.impact.blastRadius.directImpactFiles.length,
               transitiveDependentsCount: simulationResult.impact.blastRadius.indirectImpactFiles.length,
               apiRoutesAffectedCount: simulationResult.impact.blastRadius.affectedApisCount,
@@ -380,38 +375,7 @@ export const SimulateChangeModal: React.FC<SimulateChangeModalProps> = ({
               totalFilesAffected: simulationResult.impact.blastRadius.affectedFilesCount,
               maxDepth: simulationResult.impact.blastRadius.maxDependencyDepth,
             }}
-            factors={[
-              {
-                label: 'Direct Dependents',
-                points: Math.min(25, simulationResult.impact.blastRadius.directImpactFiles.length * 5),
-                measuredDetail: `${simulationResult.impact.blastRadius.directImpactFiles.length} direct import callers`,
-                source: 'AST Import Analysis',
-              },
-              {
-                label: 'Transitive Dependents',
-                points: Math.min(20, simulationResult.impact.blastRadius.indirectImpactFiles.length * 3),
-                measuredDetail: `${simulationResult.impact.blastRadius.indirectImpactFiles.length} multi-hop downstream callers`,
-                source: 'BFS Graph Traversal',
-              },
-              {
-                label: 'API Exposure',
-                points: Math.min(20, simulationResult.impact.blastRadius.affectedApisCount * 6),
-                measuredDetail: `${simulationResult.impact.blastRadius.affectedApisCount} affected REST route handlers`,
-                source: 'Controller Route Scanner',
-              },
-              {
-                label: 'Test Coverage Gap',
-                points: (simulationResult.impact.blastRadius.affectedTestsCount || 0) === 0 ? 15 : Math.max(0, 15 - (simulationResult.impact.blastRadius.affectedTestsCount || 0) * 4),
-                measuredDetail: (simulationResult.impact.blastRadius.affectedTestsCount || 0) > 0 ? `${simulationResult.impact.blastRadius.affectedTestsCount} test suites detected` : 'No related unit/integration tests found',
-                source: 'Test File Audit',
-              },
-              {
-                label: 'Cyclomatic Complexity',
-                points: Math.min(10, Math.round(simulationResult.impact.target.complexity * 1.5)),
-                measuredDetail: `Complexity Score ${simulationResult.impact.target.complexity}`,
-                source: 'Babel AST Parser',
-              },
-            ]}
+            factors={simulationResult.risk.factors || []}
           />
         )}
       </Card>

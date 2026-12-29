@@ -1,15 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import { GithubIngestionService } from '../services/githubIngestionService.js';
-import { RagChatEngine } from '../intelligence/reasoning/ragChatEngine.js';
+import { activeProject } from '../services/activeProject.js';
+import { toPublicAnalysis } from '../services/repositoryAnalysis.js';
 
 export class GithubController {
-  // GET /api/v1/github/active-repo — Get real analysis payload for active repository (null if none selected)
+  // GET /api/v1/github/active-repo — The open project of this account, or the sample
   static async getActiveRepository(_req: Request, res: Response, next: NextFunction) {
     try {
-      const activeAnalysis = GithubIngestionService.getActiveAnalysis();
+      const { analysis, historyId } = activeProject();
       res.status(200).json({
         success: true,
-        data: activeAnalysis,
+        data: { ...toPublicAnalysis(analysis), historyId },
       });
     } catch (error) {
       next(error);
@@ -17,9 +18,9 @@ export class GithubController {
   }
 
   // GET /api/v1/github/debug-state — Get 9-stage pipeline execution logs & telemetry
-  static async getDebugState(_req: Request, res: Response, next: NextFunction) {
+  static async getDebugState(req: Request, res: Response, next: NextFunction) {
     try {
-      const state = GithubIngestionService.getDebugState();
+      const state = GithubIngestionService.getScanState(req.user?.id);
       res.status(200).json({
         success: true,
         data: state,
@@ -32,18 +33,19 @@ export class GithubController {
   // POST /api/v1/github/select-repo — Select a repository and run real 9-stage AST ingestion pipeline
   static async selectRepository(req: Request, res: Response, next: NextFunction) {
     try {
-      const { owner, repo, cloneUrl } = req.body;
-      const user = (req as any).user;
-      const token = user?.githubToken;
+      const { owner, repo } = req.body;
+      const user = req.user!;
 
       if (!owner || !repo) {
         return res.status(400).json({ success: false, message: 'Missing owner or repo in request body' });
       }
-
-      const io = req.app.get('io');
+      // Both become part of a folder name on this server.
+      if (![owner, repo].every((part) => typeof part === 'string' && /^[\w.-]+$/.test(part.trim()) && !/^\.+$/.test(part.trim()))) {
+        return res.status(400).json({ success: false, message: 'That is not a GitHub repository. Use a link such as https://github.com/owner/name.' });
+      }
 
       // Trigger ingestion pipeline in background
-      GithubIngestionService.analyzeAndSelectRepository(owner, repo, cloneUrl, token, io).catch((err) => {
+      GithubIngestionService.analyzeAndSelectRepository(owner, repo, user.githubToken || undefined, user.id).catch((err) => {
         console.error('[Ingestion Pipeline Error]', err.message);
       });
 
@@ -51,24 +53,6 @@ export class GithubController {
         success: true,
         message: `Repository ${owner}/${repo} intake initiated.`,
         data: { owner, repo, status: 'processing' },
-      });
-    } catch (error) {
-      next(error);
-    }
-  }
-
-  // POST /api/v1/github/chat — RAG AI Repository Chat
-  static async chatWithRepo(req: Request, res: Response, next: NextFunction) {
-    try {
-      const { question } = req.body;
-      if (!question) {
-        return res.status(400).json({ success: false, message: 'Missing question in request body' });
-      }
-
-      const answer = await RagChatEngine.answerQuestion(question);
-      res.status(200).json({
-        success: true,
-        data: { answer },
       });
     } catch (error) {
       next(error);

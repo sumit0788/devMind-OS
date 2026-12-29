@@ -45,7 +45,7 @@ export const CodeSnippetViewerModal: React.FC<CodeSnippetViewerModalProps> = ({
       setIsLoading(true);
       setIsUnresolved(false);
 
-      fetch(`${API_BASE_URL}/twin/file-content?filePath=${encodeURIComponent(filePath)}`)
+      fetch(`${API_BASE_URL}/twin/file-content?filePath=${encodeURIComponent(filePath)}`, { credentials: 'include' })
         .then((res) => res.json())
         .then((json) => {
           if (json.success && json.data?.content) {

@@ -48,7 +48,7 @@ export const SystemArchitectureView: React.FC = () => {
       latency: '2.4ms',
       description: 'Cyber-minimalist desktop shell built with React 18 SPA, Vite 8, and Framer Motion 60fps micro-animations.',
       files: ['src/App.tsx', 'src/pages/DashboardOverviewPage.tsx', 'src/components/layout/Header.tsx', 'src/hooks/useRealIntelligence.ts'],
-      functions: ['AppLayout()', 'useRealIntelligence()', 'toggleCommandK()', 'handleAgentDispatch()', 'fetchLiveIntelligence()'],
+      functions: ['AppLayout()', 'useRealIntelligence()', 'handleAgentDispatch()', 'fetchLiveIntelligence()'],
       dependencies: ['react', 'react-dom', 'react-router-dom', 'framer-motion', 'lucide-react', 'clsx', 'socket.io-client'],
       imports: ["import React from 'react'", "import { DevMindApi } from '../services/api'", "import { socketService } from '../services/socket'"],
       exports: ['export const App', 'export const Header', 'export const DashboardOverviewPage', 'export const useRealIntelligence'],

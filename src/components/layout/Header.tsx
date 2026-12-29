@@ -3,10 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useOSTheme } from '../../context/ThemeContext';
 import { RepoUploadModal } from '../repository/RepoUploadModal';
 import { AuthModal } from '../auth/AuthModal';
+import { ProjectPicker } from './ProjectPicker';
 import {
-  Search,
-  Command,
-  Bell,
   Sparkles,
   ChevronDown,
   LogOut,
@@ -16,13 +14,11 @@ import {
   User as UserIcon,
   CheckCircle2,
 } from 'lucide-react';
-import { Badge } from '../ui/Badge';
 import { useNavigate } from 'react-router-dom';
 
 export const Header: React.FC = () => {
-  const { user, currentWorkspace, workspaces, switchWorkspace, logout } = useAuth();
-  const { toggleCommandK, setIsOnboardingOpen, toggleSidebar } = useOSTheme();
-  const [isWorkspaceMenuOpen, setIsWorkspaceMenuOpen] = useState(false);
+  const { user, isLoading, logout } = useAuth();
+  const { setIsOnboardingOpen, toggleSidebar } = useOSTheme();
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -31,7 +27,6 @@ export const Header: React.FC = () => {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setIsWorkspaceMenuOpen(false);
         setIsProfileMenuOpen(false);
       }
     };
@@ -44,23 +39,12 @@ export const Header: React.FC = () => {
     navigate('/login');
   };
 
-  const getProviderBadgeLabel = (provider?: string) => {
-    switch (provider) {
-      case 'google':
-        return 'Google Auth';
-      case 'github':
-        return 'GitHub Auth';
-      case 'jwt':
-        return 'JWT Local Session';
-      default:
-        return 'Guest Session';
-    }
-  };
+  const providerLabel = { google: 'Google account', github: 'GitHub account', credentials: 'Email account' };
 
   return (
     <>
       <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between border-b border-white/10 bg-void-950/85 px-4 md:px-6 backdrop-blur-xl select-none">
-        {/* Left: Mobile Drawer Trigger + Workspace Selector + Connect Repository */}
+        {/* Left: Mobile Drawer Trigger + Project Picker + Connect Repository */}
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -71,61 +55,18 @@ export const Header: React.FC = () => {
             <Menu className="w-5 h-5" />
           </button>
 
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setIsWorkspaceMenuOpen((prev) => !prev)}
-              aria-expanded={isWorkspaceMenuOpen}
-              aria-haspopup="true"
-              className="flex items-center gap-2 rounded-xl border border-white/15 bg-void-900/90 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-cyber-cyan/40 hover:bg-void-850 transition-all focus-visible:ring-2 focus-visible:ring-cyber-cyan outline-none shadow-sm"
-            >
-              <div className="w-2 h-2 rounded-full bg-cyber-cyan shadow-glow-cyan animate-pulse" />
-              <span className="font-mono max-w-[120px] sm:max-w-none truncate">{currentWorkspace.name}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            </button>
-
-            {/* Workspace Dropdown */}
-            {isWorkspaceMenuOpen && (
-              <div className="absolute left-0 mt-2 w-64 rounded-xl border border-white/15 bg-void-850 p-2 shadow-2xl backdrop-blur-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
-                <div className="px-2 py-1 text-[10px] font-mono uppercase text-slate-400 border-b border-white/5 mb-1">
-                  Active Workspaces
-                </div>
-                {workspaces.map((ws) => (
-                  <button
-                    type="button"
-                    key={ws.id}
-                    onClick={() => {
-                      switchWorkspace(ws.id);
-                      setIsWorkspaceMenuOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between p-2 rounded-lg text-xs font-medium text-left transition-colors ${
-                      ws.id === currentWorkspace.id
-                        ? 'bg-cyber-cyan/20 text-cyber-cyan border border-cyber-cyan/30'
-                        : 'text-slate-300 hover:bg-white/5'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-semibold">{ws.name}</div>
-                      <div className="text-[10px] text-slate-500 font-mono">{ws.region}</div>
-                    </div>
-                    <Badge size="sm" variant={ws.status === 'active' ? 'healthy' : 'active'}>
-                      {ws.plan}
-                    </Badge>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <ProjectPicker onConnect={() => setIsUploadModalOpen(true)} />
 
           {/* HERO PROMINENT "CONNECT REPOSITORY" BUTTON */}
           <button
             type="button"
             onClick={() => setIsUploadModalOpen(true)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-cyber-cyan text-void-950 hover:bg-cyan-300 transition-all text-xs font-mono font-extrabold tracking-wider shadow-neon-glow shrink-0 border border-cyan-300 uppercase hover:scale-105 active:scale-95"
-            title="Import or ingest a GitHub repository into DevMind OS"
+            className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-xl bg-cyber-cyan text-void-950 hover:bg-cyan-300 transition-all text-xs font-mono font-extrabold tracking-wider shadow-neon-glow shrink-0 border border-cyan-300 uppercase hover:scale-105 active:scale-95"
+            title="Connect a GitHub project"
+            aria-label="Connect a GitHub project"
           >
             <Upload className="w-4 h-4 text-void-950 stroke-[2.5]" />
-            <span className="inline-block">Connect Repo</span>
+            <span>Connect Repo</span>
           </button>
 
           {/* KILLER WORKFLOW: "CHANGE SIMULATOR" BUTTON */}
@@ -140,23 +81,7 @@ export const Header: React.FC = () => {
           </button>
         </div>
 
-        {/* Center: Spotlight Search Trigger */}
-        <button
-          type="button"
-          onClick={toggleCommandK}
-          className="flex items-center gap-3 rounded-full border border-white/10 bg-void-900/80 px-4 py-2 text-xs text-slate-400 hover:border-cyber-cyan/40 hover:text-slate-200 transition-all w-auto sm:w-64 justify-between group focus-visible:ring-2 focus-visible:ring-cyber-cyan outline-none"
-        >
-          <div className="flex items-center gap-2">
-            <Search className="w-3.5 h-3.5 text-cyber-cyan group-hover:scale-110 transition-transform" />
-            <span className="hidden sm:inline-block font-sans">Spotlight Search...</span>
-          </div>
-          <div className="flex items-center gap-1 text-[10px] font-mono bg-void-850 px-2 py-0.5 rounded-md border border-white/10 text-slate-400">
-            <Command className="w-3 h-3" />
-            <span>K</span>
-          </div>
-        </button>
-
-        {/* Right: Actions, Notifications & Profile */}
+        {/* Right: Actions & Profile */}
         <div className="flex items-center gap-2 sm:gap-3">
           <button
             type="button"
@@ -165,16 +90,6 @@ export const Header: React.FC = () => {
             title="DevMind OS Orientation"
           >
             <HelpCircle className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleCommandK}
-            className="relative rounded-lg p-2 text-slate-400 hover:text-white hover:bg-white/5 transition-colors focus-visible:ring-2 focus-visible:ring-cyber-cyan outline-none"
-            title="Notifications"
-          >
-            <Bell className="w-4 h-4" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-cyber-cyan animate-ping" />
           </button>
 
           {/* User Profile or Sign In Button */}
@@ -210,7 +125,7 @@ export const Header: React.FC = () => {
                     <div className="mt-2 flex items-center gap-1.5">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-cyber-cyan/20 text-cyber-cyan border border-cyber-cyan/30 flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3 text-cyber-cyan" />
-                        {getProviderBadgeLabel(user.provider)}
+                        {providerLabel[user.provider]}
                       </span>
                     </div>
                   </div>
@@ -238,11 +153,11 @@ export const Header: React.FC = () => {
                 </div>
               )}
             </div>
-          ) : (
+          ) : isLoading ? null : (
             <button
               type="button"
               onClick={() => setIsAuthModalOpen(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-cyber-cyan text-void-950 text-xs font-mono font-bold hover:brightness-110 transition-all shadow-glow-cyan"
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3.5 py-2 rounded-xl bg-cyber-cyan text-void-950 text-xs font-mono font-bold hover:brightness-110 transition-all shadow-glow-cyan"
             >
               <UserIcon className="w-3.5 h-3.5" />
               <span>Sign In</span>

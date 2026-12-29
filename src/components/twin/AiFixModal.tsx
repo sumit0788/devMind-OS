@@ -80,6 +80,7 @@ export const AiFixModal: React.FC<AiFixModalProps> = ({
     setIsApplying(true);
     try {
       const res = await fetch(`${API_BASE_URL}/twin/apply-fix`, {
+        credentials: 'include',
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
