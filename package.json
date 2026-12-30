@@ -7,7 +7,7 @@
     "dev": "concurrently -k -p \"[{name}]\" -n \"BACKEND,FRONTEND\" -c \"cyan.bold,magenta.bold\" \"npm --prefix server run dev\" \"vite\"",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "vite",
-    "build": "npm --prefix server run build && tsc -b && vite build",
+    "build": "npm --prefix server run build && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
@@ -19,20 +19,17 @@
     "react-dom": "^19.2.8",
     "react-router-dom": "^7.18.2",
     "socket.io-client": "^4.7.5",
-    "tailwind-merge": "^3.6.0"
+    "tailwind-merge": "^3.6.0",
+    "three": "^0.185.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.0.0",
-    "@types/node": "^24.13.3",
-    "@types/react": "^19.2.17",
-    "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.4",
     "autoprefixer": "^10.4.19",
     "concurrently": "^8.2.2",
     "oxlint": "^1.75.0",
     "postcss": "^8.4.38",
     "tailwindcss": "^4.0.0",
-    "typescript": "~6.0.2",
     "vite": "^8.2.0"
   }
 }

@@ -6,7 +6,7 @@
 
 [![DevMind OS Proposal](https://img.shields.io/badge/DevMind%20OS-Project%20Proposal-00F0FF?style=for-the-badge&logo=cpu&logoColor=white)](https://github.com/)
 [![Target Architecture](https://img.shields.io/badge/Architecture-Full%20Stack%20AI-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
-[![Planned Stack](https://img.shields.io/badge/Stack-React%2019%20%7C%20Node%20%7C%20TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Planned Stack](https://img.shields.io/badge/Stack-React%2019%20%7C%20Node%20%7C%20JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/docs/Web/JavaScript)
 [![AI Engine](https://img.shields.io/badge/AI%20Engine-Gemini%203.6%20Flash-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 
 ---
@@ -74,7 +74,7 @@ graph TD
 ## 💻 4. Planned Technology Stack
 
 ### **Frontend (Client Command Center)**
-- **Framework**: React 19 + TypeScript (Vite 8)
+- **Framework**: React 19 + JavaScript (Vite 8)
 - **Styling**: Vanilla CSS3 + TailwindCSS 4 (Cyberpunk / Glassmorphism Dark Mode)
 - **Animations**: Framer Motion 12
 - **Icons**: Lucide React

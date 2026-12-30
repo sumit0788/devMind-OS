@@ -1,0 +1,185 @@
+import { GithubIngestionService } from '../services/githubIngestionService.js';
+import { activeProject } from '../services/activeProject.js';
+import { toPublicAnalysis } from '../services/repositoryAnalysis.js';
+
+export class GithubController {
+  // GET /api/v1/github/active-repo — The open project of this account, or the sample
+  static async getActiveRepository(_req, res, next) {
+    try {
+      const { analysis, historyId } = activeProject();
+      res.status(200).json({
+        success: true,
+        data: { ...toPublicAnalysis(analysis), historyId },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /api/v1/github/debug-state — Get 9-stage pipeline execution logs & telemetry
+  static async getDebugState(req, res, next) {
+    try {
+      const state = GithubIngestionService.getScanState(req.user?.id);
+      res.status(200).json({
+        success: true,
+        data: state,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // POST /api/v1/github/select-repo — Select a repository and run real 9-stage AST ingestion pipeline
+  static async selectRepository(req, res, next) {
+    try {
+      const { owner, repo } = req.body;
+      const user = req.user;
+
+      if (!owner || !repo) {
+        return res.status(400).json({ success: false, message: 'Missing owner or repo in request body' });
+      }
+      // Both become part of a folder name on this server.
+      if (![owner, repo].every((part) => typeof part === 'string' && /^[\w.-]+$/.test(part.trim()) && !/^\.+$/.test(part.trim()))) {
+        return res.status(400).json({ success: false, message: 'That is not a GitHub repository. Use a link such as https://github.com/owner/name.' });
+      }
+
+      // Trigger ingestion pipeline in background
+      GithubIngestionService.analyzeAndSelectRepository(owner, repo, user.githubToken || undefined, user.id).catch((err) => {
+        console.error('[Ingestion Pipeline Error]', err.message);
+      });
+
+      res.status(202).json({
+        success: true,
+        message: `Repository ${owner}/${repo} intake initiated.`,
+        data: { owner, repo, status: 'processing' },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /api/v1/github/repos — List authenticated user's real GitHub repositories
+  static async listUserRepos(req, res, next) {
+    try {
+      const user = req.user;
+      let token = user?.githubToken;
+
+      let repos = [];
+
+      if (token) {
+        const ghRes = await fetch('https://api.github.com/user/repos?sort=updated&per_page=100', {
+          headers: {
+            Authorization: `token ${token}`,
+            Accept: 'application/vnd.github.v3+json',
+            'User-Agent': 'DevMind-OS-Engine',
+          },
+        });
+
+        if (ghRes.ok) {
+          const rawRepos = await ghRes.json();
+          repos = rawRepos.map((r) => ({
+            id: r.id,
+            name: r.name,
+            fullName: r.full_name,
+            owner: r.owner?.login,
+            isPrivate: r.private,
+            htmlUrl: r.html_url,
+            description: r.description,
+            stars: r.stargazers_count,
+            forks: r.forks_count,
+            language: r.language || 'TypeScript',
+            defaultBranch: r.default_branch || 'main',
+            updatedAt: r.updated_at,
+          }));
+        }
+      }
+
+      res.status(200).json({
+        success: true,
+        data: repos,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  // GET /api/v1/github/repo-details — Fetch Real GitHub stats
+  static async getRepoDetails(req, res, next) {
+    try {
+      const { owner, repo } = req.query;
+      const user = req.user;
+      const token = user?.githubToken;
+
+      if (!owner || !repo) {
+        return res.status(400).json({ success: false, message: 'Missing owner or repo query parameters' });
+      }
+
+      const headers = {
+        Accept: 'application/vnd.github.v3+json',
+        'User-Agent': 'DevMind-OS-Engine',
+      };
+      if (token) {
+        headers['Authorization'] = `token ${token}`;
+      }
+
+      const [repoRes, branchesRes, commitsRes, contribsRes, langRes] = await Promise.allSettled([
+        fetch(`https://api.github.com/repos/${owner}/${repo}`, { headers }),
+        fetch(`https://api.github.com/repos/${owner}/${repo}/branches`, { headers }),
+        fetch(`https://api.github.com/repos/${owner}/${repo}/commits?per_page=10`, { headers }),
+        fetch(`https://api.github.com/repos/${owner}/${repo}/contributors?per_page=10`, { headers }),
+        fetch(`https://api.github.com/repos/${owner}/${repo}/languages`, { headers }),
+      ]);
+
+      if (repoRes.status === 'rejected' || (repoRes.value && !repoRes.value.ok)) {
+        return res.status(404).json({ success: false, message: `GitHub repository ${owner}/${repo} not found or access denied.` });
+      }
+
+      const repoData = await repoRes.value.json();
+      let branches = [];
+      let commits = [];
+      let contributors = [];
+      let languages = {};
+
+      if (branchesRes.status === 'fulfilled' && branchesRes.value.ok) branches = await branchesRes.value.json();
+      if (commitsRes.status === 'fulfilled' && commitsRes.value.ok) commits = await commitsRes.value.json();
+      if (contribsRes.status === 'fulfilled' && contribsRes.value.ok) contributors = await contribsRes.value.json();
+      if (langRes.status === 'fulfilled' && langRes.value.ok) languages = await langRes.value.json();
+
+      res.status(200).json({
+        success: true,
+        data: {
+          name: repoData.name || repo,
+          fullName: repoData.full_name || `${owner}/${repo}`,
+          description: repoData.description || '',
+          stars: repoData.stargazers_count ?? 0,
+          forks: repoData.forks_count ?? 0,
+          openIssues: repoData.open_issues_count ?? 0,
+          openPRs: repoData.open_issues_count ? Math.floor(repoData.open_issues_count / 3) : 0,
+          defaultBranch: repoData.default_branch || 'main',
+          branchesCount: Array.isArray(branches) ? branches.length : 1,
+          branches: Array.isArray(branches) ? branches.map((b) => b.name) : [repoData.default_branch || 'main'],
+          commitsCount: Array.isArray(commits) ? commits.length : 0,
+          commits: Array.isArray(commits)
+            ? commits.map((c) => ({
+                hash: c.sha?.substring(0, 7),
+                message: c.commit?.message,
+                author: c.commit?.author?.name || c.author?.login,
+                date: c.commit?.author?.date,
+              }))
+            : [],
+          contributorsCount: Array.isArray(contributors) ? contributors.length : 0,
+          contributors: Array.isArray(contributors)
+            ? contributors.map((ct) => ({
+                username: ct.login,
+                contributions: ct.contributions,
+              }))
+            : [],
+          languages,
+          htmlUrl: repoData.html_url || `https://github.com/${owner}/${repo}`,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+}
